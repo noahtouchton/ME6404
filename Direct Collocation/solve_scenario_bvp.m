@@ -4,7 +4,8 @@ function traj = solve_scenario_bvp(scn)
 %   traj = solve_scenario_bvp(scn)
 %
 % Called by run_scenarios.m, which builds scn from its knobs. You shouldn't need to edit
-% this file: the machine limits live in machine_limits() below and stay fixed.
+% this file: the machine limits (the real crane's: radius 500-925 mm, hoist 650-1450 mm,
+% slew 30-350 deg) live in machine_limits() below and stay fixed.
 %
 % scn fields (poses are [trolley_m, cable_m, slew_deg], positions are ground-frame X/Y in m):
 %   name          short name, used for the output files
@@ -18,6 +19,9 @@ function traj = solve_scenario_bvp(scn)
 %   tf_guess      starting guess for the move time in s ([] = estimate from the limits)
 %   time_weight   speed vs. smoothness (3 = near minimum time, as in optimizeBVP.m)
 %   preview_only  true: only draw the guess and the obstacles, don't solve
+%   obstacle_margin  extra keep-out distance (m) added around every obstacle for the solver
+%                 only. The barrier is soft, so a fast move pushes the payload a little way
+%                 into it; the margin keeps that inside the margin instead of the real obstacle.
 %   obstacle_stiffness_start  barrier weight for the first solves (1e-2 normally; 1 for a
 %                 loop that starts and ends at the same pose, so it can't cut through)
 %   out_dir       folder for <name>.mat and <name>.xlsx
@@ -32,7 +36,8 @@ here = fileparts(mfilename('fullpath'));
 xInitial = pose_to_state(scn.start,  'start',  scn.name, M);
 xFinal   = pose_to_state(scn.finish, 'finish', scn.name, M);
 
-[obs, obs_xy, obs_rho] = build_obstacles(scn.obstacles, M);
+if isfield(scn, 'obstacle_margin'), margin = scn.obstacle_margin; else, margin = 0; end
+[obs, obs_xy, obs_rho] = build_obstacles(scn.obstacles, M, margin);
 check_endpoint_clearance(xInitial, xFinal, obs, M, scn.name);
 
 %% Starting guess
@@ -46,6 +51,7 @@ else
 end
 x_guess(6:8, :) = x_guess(6:8, :) / tf_guess;          % make_guess returned d/dtau
 guess_clear = check_guess_clearance(x_guess, obs_xy, obs_rho, scn.name);
+check_guess_limits(x_guess, M, scn.name);
 
 if abs(x_guess(3, end) - xFinal(3)) > 1e-6
     warning(['%s: the guess path goes around the mast to slew %.0f deg, but the finish pose ' ...
@@ -178,6 +184,22 @@ fprintf('  peak speed / limit: trolley %.0f%%, hoist %.0f%%, slew %.0f%%\n', ...
 fprintf('  peak swing during the move: %.2f deg', max(swing_deg));
 if isfinite(min_clear), fprintf(',  closest approach to an obstacle: %.0f mm', 1000*min_clear); end
 fprintf('\n');
+fprintf('  range used: trolley %.0f-%.0f mm, cable %.0f-%.0f mm, slew %.1f-%.1f deg\n', ...
+        1000*min(x_opt(1, :)), 1000*max(x_opt(1, :)), 1000*min(x_opt(2, :)), 1000*max(x_opt(2, :)), ...
+        rad2deg(min(x_opt(3, :))), rad2deg(max(x_opt(3, :))));
+lo = [M.x_min; M.l_min; M.th_min];  hi = [M.x_max; M.l_max; M.th_max];
+nm = {'trolley', 'cable', 'slew'};  unit = {'mm', 'mm', 'deg'};  sc = [1000 1000 180/pi];
+for i = 1:3
+    over = max(max(x_opt(i, :)) - hi(i), lo(i) - min(x_opt(i, :)));
+    if over > 0
+        warning('%s: the %s goes %.1f %s past the crane''s hard limit; the real crane will clamp there.', ...
+                scn.name, nm{i}, sc(i)*over, unit{i});
+    end
+end
+if min_clear < 0
+    warning(['%s: the payload goes %.0f mm into an obstacle. Raise OBSTACLE_MARGIN in run_scenarios.m ' ...
+             'by at least that much and solve again.'], scn.name, -1000*min_clear);
+end
 
 traj.t       = t_grid;
 traj.x       = x_opt;
@@ -186,8 +208,8 @@ traj.lam     = lam_opt;
 traj.tf      = tf_opt;
 traj.w_t     = stages(end, 1);
 traj.N       = numel(t_grid) - 1;
-traj.x_lb    = [M.x_min; M.l_min; -inf; -inf; -inf; -M.dx_max; -M.dl_max; -M.dth_max; -inf; -inf];
-traj.x_ub    = [M.x_max; M.l_max;  inf;  inf;  inf;  M.dx_max;  M.dl_max;  M.dth_max;  inf;  inf];
+traj.x_lb    = [M.x_min; M.l_min; M.th_min; -inf; -inf; -M.dx_max; -M.dl_max; -M.dth_max; -inf; -inf];
+traj.x_ub    = [M.x_max; M.l_max;  M.th_max;  inf;  inf;  M.dx_max;  M.dl_max;  M.dth_max;  inf;  inf];
 traj.u_lb    = -M.u_max;  traj.u_ub = M.u_max;
 traj.obs     = obs;
 traj.H_jib   = M.H_jib;
@@ -200,7 +222,8 @@ traj.min_clearance_m = min_clear;
 if ~isfolder(scn.out_dir), mkdir(scn.out_dir); end
 save(fullfile(scn.out_dir, [scn.name '.mat']), '-struct', 'traj');
 save(fullfile(here, 'trajectory.mat'), '-struct', 'traj');          % what sim_trajectory.m plays
-export_xlsx(fullfile(scn.out_dir, [scn.name '.xlsx']), t_grid, u_opt, M.u_max);
+if isfield(scn, 'export_mode'), xmode = scn.export_mode; else, xmode = 'A'; end
+export_xlsx(fullfile(scn.out_dir, [scn.name '.xlsx']), t_grid, x_opt, [M.dx_max; M.dl_max; M.dth_max], xmode);
 fprintf('  saved %s.mat / .xlsx in %s\n', scn.name, scn.out_dir);
 end
 
@@ -208,8 +231,14 @@ end
 %  Machine (fixed)
 %  ========================================================================
 function M = machine_limits()
-M.x_min = 0.0;  M.x_max = 0.925;                 % trolley range (m)
-M.l_min = 0.0;  M.l_max = 1.450;                 % cable range (m)
+% Hard limits of the real crane (the lab GUI clamps the crane at these; it sat on the
+% 500 mm radius floor in the 2026-11-30 run).
+M.x_min = 0.500;  M.x_max = 0.925;               % trolley / radius range (m)
+M.l_min = 0.650;  M.l_max = 1.450;               % cable / hoist range (m)
+M.th_min = deg2rad(30);  M.th_max = deg2rad(350); % slew range (rad, the GUI's slew angle)
+% The solver's limit barrier is soft, so it aims inside the hard limits by these margins
+% and the result is then checked against the hard limits.
+M.x_margin = 0.020;  M.l_margin = 0.020;  M.th_margin = deg2rad(5);
 M.dx_max  = 72.6e-3;                             % m/s
 M.dl_max  = 30.0e-3;                             % m/s
 M.dth_max = deg2rad(32.4);                       % rad/s
@@ -223,12 +252,18 @@ function x = pose_to_state(pose, which, name, M)
 if numel(pose) ~= 3
     error('%s: the %s pose must be [trolley_m, cable_m, slew_deg].', name, which);
 end
-if pose(1) < M.x_min + 0.02 || pose(1) > M.x_max - 0.02
-    error('%s: %s trolley = %.3f m is outside the usable range %.2f to %.3f m.', ...
-          name, which, pose(1), M.x_min + 0.02, M.x_max - 0.02);
+if pose(1) < M.x_min + M.x_margin || pose(1) > M.x_max - M.x_margin
+    error('%s: %s trolley = %.3f m is outside the usable range %.3f to %.3f m.', ...
+          name, which, pose(1), M.x_min + M.x_margin, M.x_max - M.x_margin);
 end
-if pose(2) < 0.2 || pose(2) > M.l_max - 0.02
-    error('%s: %s cable = %.3f m is outside the usable range 0.2 to %.2f m.', name, which, pose(2), M.l_max - 0.02);
+if pose(2) < M.l_min + M.l_margin || pose(2) > M.l_max - M.l_margin
+    error('%s: %s cable = %.3f m is outside the usable range %.3f to %.3f m.', ...
+          name, which, pose(2), M.l_min + M.l_margin, M.l_max - M.l_margin);
+end
+th_lo = rad2deg(M.th_min + M.th_margin);  th_hi = rad2deg(M.th_max - M.th_margin);
+if pose(3) < th_lo || pose(3) > th_hi
+    error('%s: %s slew = %.1f deg is outside the usable range %.0f to %.0f deg.', ...
+          name, which, pose(3), th_lo, th_hi);
 end
 x = [pose(1); pose(2); deg2rad(pose(3)); zeros(7, 1)];
 end
@@ -236,7 +271,7 @@ end
 %% ========================================================================
 %  Obstacles
 %  ========================================================================
-function [obs, obs_xy, obs_rho] = build_obstacles(spec, M)
+function [obs, obs_xy, obs_rho] = build_obstacles(spec, M, margin)
 % obs: the real shapes (boxes/cylinders, for the sim and the clearance check).
 % obs_xy / obs_rho: the smooth-barrier circles the PMP solver sees. They act as infinitely
 % tall, so the solver keeps the payload out of an obstacle's footprint at every height.
@@ -253,7 +288,7 @@ for j = 1:numel(spec)
             obs(end).center = [(a + b)/2; o.height/2];
             obs(end).half   = [L/2; o.thickness/2; o.height/2];
             obs(end).yaw    = atan2(d(2), d(1));
-            rho = o.thickness/2 + M.R_pay;
+            rho = o.thickness/2 + M.R_pay + margin;
             e1 = a + d*o.thickness/2;  e2 = b - d*o.thickness/2;     % circles end flush with the wall ends
             n = max(2, ceil(norm(e2 - e1) / M.circle_spacing) + 1);
             obs_xy  = [obs_xy, e1 + (e2 - e1)*linspace(0, 1, n)]; %#ok<AGROW>
@@ -262,7 +297,7 @@ for j = 1:numel(spec)
             obs(end+1).type = 'cylinder'; %#ok<AGROW>
             obs(end).xy = o.xy(:);  obs(end).R = o.radius;  obs(end).z = [0; o.height];
             obs_xy  = [obs_xy, o.xy(:)]; %#ok<AGROW>
-            obs_rho = [obs_rho, o.radius + M.R_pay]; %#ok<AGROW>
+            obs_rho = [obs_rho, o.radius + M.R_pay + margin]; %#ok<AGROW>
         otherwise
             error('Unknown obstacle kind ''%s''.', o.kind);
     end
@@ -279,6 +314,20 @@ for k = 1:2
             error('%s: the %s pose is inside (or touching) obstacle %d (clearance %.0f mm). Move the pose or the obstacle.', ...
                   name, names{k}, j, 1000*d);
         end
+    end
+end
+end
+
+function check_guess_limits(xg, M, name)
+% The guess has to stay inside the usable range, or the limit barrier starts out huge.
+lo = [M.x_min + M.x_margin; M.l_min + M.l_margin; M.th_min + M.th_margin];
+hi = [M.x_max - M.x_margin; M.l_max - M.l_margin; M.th_max - M.th_margin];
+nm = {'trolley (m)', 'cable (m)', 'slew (deg)'};  sc = [1 1 180/pi];
+for i = 1:3
+    if min(xg(i, :)) < lo(i) - 1e-9 || max(xg(i, :)) > hi(i) + 1e-9
+        error(['%s: the starting guess goes to %s %.3f to %.3f, outside the usable range %.3f to %.3f. ' ...
+               'Move the poses or the obstacle, or change guess_clearance. PREVIEW_ONLY = true shows it.'], ...
+              name, nm{i}, sc(i)*min(xg(i, :)), sc(i)*max(xg(i, :)), sc(i)*lo(i), sc(i)*hi(i));
     end
 end
 end
@@ -436,9 +485,14 @@ sigma = jacobian(f_sym, u_sym).' * lam_sym;
 a_sym = -sigma .* M.u_max;
 u_star = M.u_max .* tanh(a_sym);              % smooth saturating control
 
-x_mid = 0.5*(M.x_min + M.x_max);  x_half = 0.5*(M.x_max - M.x_min);
-l_mid = 0.5*(M.l_min + M.l_max);  l_half = 0.5*(M.l_max - M.l_min);
-V_lim = k_wall * (((x1 - x_mid)/x_half)^20 + ((x2 - l_mid)/l_half)^20 + ...
+% Position barriers sit on the usable band (hard limits minus the margins)
+x_lo = M.x_min + M.x_margin;    x_hi = M.x_max - M.x_margin;
+l_lo = M.l_min + M.l_margin;    l_hi = M.l_max - M.l_margin;
+t_lo = M.th_min + M.th_margin;  t_hi = M.th_max - M.th_margin;
+x_mid = (x_lo + x_hi)/2;  x_half = (x_hi - x_lo)/2;
+l_mid = (l_lo + l_hi)/2;  l_half = (l_hi - l_lo)/2;
+t_mid = (t_lo + t_hi)/2;  t_half = (t_hi - t_lo)/2;
+V_lim = k_wall * (((x1 - x_mid)/x_half)^20 + ((x2 - l_mid)/l_half)^20 + ((x3 - t_mid)/t_half)^20 + ...
                   (x6/M.dx_max)^20 + (x7/M.dl_max)^20 + (x8/M.dth_max)^20);
 
 r_loc = x1 + x2*sin(x4)*cos(x5);  t_loc = x2*sin(x5);

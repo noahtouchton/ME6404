@@ -177,8 +177,8 @@ out_file = fullfile(fileparts(mfilename('fullpath')), 'trajectory.mat');
 save(out_file, '-struct', 'traj');
 fprintf('Saved trajectory to %s\n', out_file);
 
-% Inputs as % of max acceleration, one row per mesh point (overwritten every run)
-export_xlsx(fullfile(fileparts(mfilename('fullpath')), 'inputs_bvp.xlsx'), t_grid, u_opt, u_max);
+% Planned speeds as % of max speed (what the GUI reads), 0.05 s steps, format 'A' (move only) or 'B' (1601 rows) (overwritten every run)
+export_xlsx(fullfile(fileparts(mfilename('fullpath')), 'inputs_bvp.xlsx'), t_grid, x_opt, [dx_max; dl_max; dth_max], 'A');
 
 %% BVP Functions
 
