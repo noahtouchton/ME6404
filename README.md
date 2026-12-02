@@ -10,13 +10,17 @@ fixed hardware limits:
 | [`Demo Code/`](Demo%20Code) | **Indirect**: Pontryagin's minimum principle, a two-point BVP solved with `bvp4c` | Swing the payload around a pin the trolley can't reach around, then settle back at the start. Exports the crane GUI's Excel upload. |
 | [`Direct Collocation/`](Direct%20Collocation) | **Direct**: trapezoidal collocation, a nonlinear program solved with `fmincon` (SQP) | Move between any two rest poses with free final time, keeping the payload clear of box and cylinder obstacles. |
 
-Both use the same hardware limits:
+Hardware limits:
 
 | | trolley x | hoist l | slew θ |
 |---|---|---|---|
-| range | 0 – 0.925 m | 0 – 1.450 m | free |
+| range, real crane | 0.500 – 0.925 m | 0.650 – 1.450 m | 30 – 350° |
+| range, `optimize.m` / `optimizeBVP.m` / `Demo Code` | 0 – 0.925 m | 0 – 1.450 m | free |
 | max velocity | 72.6 mm/s | 30 mm/s | 32.4 °/s |
 | max acceleration | 72.6 mm/s² | 30 mm/s² | 32.4 °/s² |
+
+`run_scenarios.m` / `solve_scenario_bvp.m` enforce the real-crane ranges (the lab GUI clamps
+the crane at them). The two single-move optimizers still use the older, wider ranges.
 
 ```
 ME6404/
@@ -45,8 +49,31 @@ inputs are the three drive accelerations:
 | `obstacle_sdf.m` | Signed distance from the payload sphere (radius `R_pay`) to a `'box'` or `'cylinder'` obstacle. Positive means clear. Shared by the optimizer and the sim. |
 | `optimize.m` | The optimizer. Set N, the limits, the start and end poses, and the obstacles at the top, then run it. Writes `trajectory.mat`. |
 | `optimizeBVP.m` | The same move solved indirectly (PMP + `bvp4c`). The wall is a smooth barrier made of a chain of circles, the guess goes through waypoints, and it runs an adaptive continuation over `[w_t, k_wall, k_obs]`. Writes the same `trajectory.mat` format, about 15 s per solve. |
-| `export_xlsx.m` | Called by both optimizers. It writes every time step's inputs as a percentage of max acceleration, under the header `Continuous, time_s, trolley_pct, slew_pct, hoist_pct`. `optimize.m` writes `inputs_collocation.xlsx` and `optimizeBVP.m` writes `inputs_bvp.xlsx`; each run overwrites its own file. |
+| `run_scenarios.m` | Five tunable test maneuvers for the input-shaping comparison: 1 angle sweep, 2 pin, 3 wall, 4 lift while swinging, 5 trolley + slew. Pick `SCENARIO`, edit that scenario's knobs, run. Writes `results/<name>.mat` / `.xlsx` and `trajectory.mat`. |
+| `solve_scenario_bvp.m` | The PMP / `bvp4c` solver behind `run_scenarios.m`. It holds the real-crane limits (`machine_limits()`), aims 20 mm / 5° inside them (the limit barrier is soft), rejects poses and starting guesses outside them, and after solving prints the range each axis used and warns if any went past a hard limit. |
+| `export_xlsx.m` | Writes the crane GUI upload. The GUI's Continuous mode reads every column as a **speed** command in % of max speed, so the file holds the planned velocities: each 0.05 s row is the position change over that step / 0.05 s, as % of max speed, clipped to ±100%. Integrating the file lands exactly on the planned poses. Mode `'A'` = `time_s, trolley_pct, slew_pct, hoist_pct`, move length only; mode `'B'` = the 1601-row `Crane Traj` format. `optimize.m` writes `inputs_collocation.xlsx`, `optimizeBVP.m` writes `inputs_bvp.xlsx`. |
 | `sim_trajectory.m` | Loads `trajectory.mat` and runs the trajectory through `ode45`. See the next section. |
+
+### Hardware note (2026-11-30 run)
+
+The first hardware run used files holding accelerations (% of max acceleration). The crane
+read them as speeds, so it drove a different path and sat on the 500 mm radius floor for
+about 7 s. The crane followed the file exactly (commanded speed = file value × max speed), so
+the fix was the export, not the crane. Any `.xlsx` made before this change is in the old
+format; re-run its scenario before uploading it.
+
+### Scenario 2: the pin
+
+The pin (radius 0.20 m) sits 420 mm from the mast at slew 241°, halfway between the start
+(550 mm, 196°) and the finish (550 mm, 286°). The 500 mm radius floor rules out passing on
+the mast side, so the payload has to go around the outside. The optimal 5.1 s move doesn't
+drive the trolley all the way out: the trolley's own path would hit the pin (48 mm inside it),
+but slewing hard swings the payload out about 3.5°, and it clears the pin by 41 mm.
+`results/s2_pin_pass_outside_top.png` shows the trolley and payload paths. This depends on the
+model predicting the swing well; raise `OBSTACLE_MARGIN` for more room on hardware.
+
+Scenarios 3–5 still have default poses outside the real-crane ranges, so they stop with an
+error until those poses are moved.
 
 ### `sim_trajectory.m`
 
