@@ -1,4 +1,4 @@
-%% trajectories.m - The input-shaped loops as files the tower crane can run
+%% The input-shaped loops as files the tower crane can run
 % Writes each saved input-shaped loop (results/is_*.mat, made by solve_is.m) in the crane's
 % continuous-velocity upload format: trajectories/<name>.xlsx, first sheet, headers time_s,
 % trolley_pct, slew_pct, hoist_pct, one row every 0.05 s, velocity in % of the maximum, ending at

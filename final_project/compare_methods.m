@@ -1,8 +1,6 @@
-%% compare_methods.m - Optimal control vs input shaping on the same loop around the pin
-% Replays each saved solution's actuator command open loop on the full nonlinear model
-% (optimal control: U*(t) from the bvp4c costates, so solver tolerance shows up too), lets the
-% payload coast 5 s with the actuators stopped, and repeats the replay with the wrong cable
-% length. Prints a table and writes results/comparison.csv, comparison.mat and figures/*.png.
+%% Optimal control vs input shaping on the same loop around the pin
+% Replay the saved commands on the nonlinear crane model across cable lengths.
+% Measure residual swing after the stop. Save the comparison table, MAT file and figures in results/.
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(here, 'model', 'generated'));

@@ -1,20 +1,9 @@
-%% solve_is.m - Input-shaped loops around the pin
-% The same task as solve_oc.m, built instead from three point-to-point moves, each made of
-% acceleration ramps at the hardware limits convolved with an input shaper (impulses whose
-% swings cancel each other):
-%   stage : slew to -th_s while the trolley runs out to xmax
-%   sweep : slew from -th_s to +th_s; slewing flings the payload outward, past xmax, as it
-%           crosses the pin line
-%   return: trolley back to x0 and slew back to 0; the payload passes inboard of the pin
-% Designs, each checked on the full nonlinear model and saved in results/:
-%   classic : a standard shaper on every move (ZV, ZVD or EI). Shaper type, sweep speed and
-%             sweep length come from a scan on a fast linear model. Shaping each axis alone
-%             ignores how slewing couples them, so some swing is left.     -> is_classic.mat
-%   cancel  : ZV sweep; the stage and return moves get 2-impulse shapers solved on the full
-%             model so the payload is at rest when the sweep starts and at the end. Each of
-%             those moves also tries a few slew speeds and trolley-slew delays. -> is_cancel.mat
-%   robust  : like cancel, with a ZVD sweep and 3-impulse shapers that make the swing as small
-%             as possible at cable lengths 0.95, 1.00 and 1.05 m at once.  -> is_robust.mat
+%% Input-shaped loops around the pin
+% Stage outward, sweep past the pin, then return inboard. Each axis uses shaped acceleration ramps.
+% classic: select ZV, ZVD or EI and sweep parameters on the linear model.
+% cancel: use a ZV sweep and fit two-impulse stage and return shapers on the nonlinear model.
+% robust: use a ZVD sweep and fit three-impulse shapers at 0.95, 1.00 and 1.05 m cable lengths.
+% Each design is checked on the nonlinear model and saved as results/is_<design>.mat.
 clear; clc;
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(here, 'model', 'generated'));

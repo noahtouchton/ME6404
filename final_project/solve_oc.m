@@ -1,17 +1,8 @@
-%% solve_oc.m - Optimal-control loop around the pin (Pontryagin's principle + bvp4c)
-% Optimal control finds the whole trajectory at once: the 11 states, their 11 costates and
-% the input U*(t) = u_max*tanh(...) (model/EOM.m) solve a two-point boundary-value problem,
-% with the crane at rest at its start position at both ends.
-%   1. Fixed time (t_f = 8 s). bvp4c needs a good guess, so start with the pin at 0.80 m,
-%      where the trolley alone can carry the payload around it (guess: the payload circling
-%      the pin), then move the pin out to 0.90 m a step at a time, each solution being the
-%      next guess. Soft walls that are still broken get 3x stiffer.  -> results/oc_fixed.mat
-%   2. Minimum time. Free t_f (time scaled to [0, 1], H(t_f) = 0 added) and raise the price
-%      of time W_t until t_f stops dropping. J = W_t*t_f + int(L) dt, so as W_t grows the
-%      effort term fades and the loop approaches minimum time under the acceleration limits.
-%      Saved whenever it beats the fastest loop so far, so Ctrl-C keeps the best.
-%                                                                  -> results/oc_min_time.mat
-% run_sim.m shows a result; compare_methods.m compares it with the input-shaped loops.
+%% Optimal-control loop around the pin (Pontryagin's principle + bvp4c)
+% Solve the rest-to-rest loop with bvp4c. For the fixed-time solution, continue
+% from an inboard pin to the target radius and stiffen violated soft bounds.
+% For free final time, impose H(t_f) = 0 and increase W_t in the time penalty.
+% results/oc_fixed.mat stores the fixed-time loop; oc_min_time.mat stores the fastest accepted loop.
 clear; clc;
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(here, 'model', 'generated'));

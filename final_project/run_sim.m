@@ -1,4 +1,4 @@
-%% run_sim.m - Plot and animate a saved maneuver (no solving)
+%% Plot and animate a saved maneuver (no solving)
 % Shows any solution in results/: optimal control (solve_oc.m) or input shaping (solve_is.m).
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
@@ -24,13 +24,13 @@ t_man = linspace(0, t_f, round(t_f*fps));
 T = crane.trajectory(S, t_man);
 M = crane.metrics(T, cfg);
 
-%% 3. Coast: freeze the actuators (U = 0) and integrate the full nonlinear model forward
+%% 3. Coast response with zero actuator acceleration
 stopped = struct('U', @(t) zeros(3, numel(t)), 'breaks', [], 'pwc', false);
 Tc  = crane.simulate(stopped, t_f + (0 : 1/fps : t_coast), cfg, T.X(:, end));
 Xc  = Tc.X(:, 2:end);  t_c = Tc.t(2:end);   % drop the repeated t_f point
 Gc  = structfun(@(v) v(:, 2:end), Tc.G, 'UniformOutput', false);
 
-% Maneuver + coast, in the variable names the plots use
+% Combine maneuver and coast samples
 k_end  = numel(t_man);                      % index of the last maneuver sample (t = t_f)
 t_sim  = [t_man, t_c];
 Nt     = numel(t_sim);

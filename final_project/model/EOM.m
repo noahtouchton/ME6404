@@ -136,7 +136,7 @@ dP_dt = -jacobian(H, X).';
 dX_dt_opt = subs(f, U, U_opt);
 dP_dt_opt = subs(dP_dt, U, U_opt);
 disp(dP_dt(end))     % λ̇_η: should print 0, since η appears nowhere in H
-% Export to a fast MATLAB function for bvp4c!
+% Generate the dynamics function for bvp4c.
 params_sym = [g; r1; r2; r3; xmax; lmax; dxmax; dlmax; dthmax; ddxmax; ddlmax; ddthmax; pin_x; pin_y; r_p; c_clr; W_obs; k_x; W_t; k_v];   % 20 entries: order must match crane.params
 ode_22 = [dX_dt_opt; dP_dt_opt];
 L_control_opt = sum(r_vec .* (z .* tanh(z) - log(cosh(z))));   % φ(u*) written in terms of z
