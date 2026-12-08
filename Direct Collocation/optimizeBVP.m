@@ -247,9 +247,8 @@ for k = 1:2
 end
 end
 
-%% ========================================================================
+%%
 %  SYMBOLIC HAMILTONIAN & COSTATE GENERATOR
-%  ========================================================================
 function [ode_rhs_fn, u_star_fn, H_val_fn] = build_pmp_symbols( ...
     x_min, x_max, l_min, l_max, dx_max, dl_max, dth_max, ...
     u_max, obs_xy, obs_rho)

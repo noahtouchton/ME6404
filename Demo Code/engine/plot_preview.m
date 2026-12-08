@@ -11,7 +11,7 @@ if isempty(f), f = figure('Tag', 'lab_preview', 'Name', 'Lab preview', 'Color', 
 clf(f);  tl = tiledlayout(f, 2, 2, 'TileSpacing', 'compact');
 title(tl, sprintf('t_f = %.2f s   |   replay of the upload file: residual swing %.2f mm', S.t_f, R.residual_peak_mm));
 
-% --- Top view ---
+% Top view
 ax = nexttile(tl);  hold(ax, 'on');  axis(ax, 'equal');  grid(ax, 'on');
 ang = linspace(0, 2*pi, 100);
 th  = T.X(3, :) + rot;  arc = linspace(min(th) - 0.15, max(th) + 0.15, 100);
@@ -27,7 +27,7 @@ plot(ax, Pp(1,1), Pp(2,1), 'go', 'MarkerFaceColor', 'g');  plot(ax, Pp(1,end), P
 legend(ax, {'trolley limit', 'pin', 'clearance', 'trolley', 'payload (plan)', 'payload (replay)', 'start', 'finish'}, 'Location', 'best');
 xlabel(ax, 'mm');  ylabel(ax, 'mm');  title(ax, 'Top view');
 
-% --- Drive velocities, % of the hardware limit ---
+% Drive velocities, % of the hardware limit
 ax = nexttile(tl);  hold(ax, 'on');  grid(ax, 'on');
 vm = [hw.dxmax; hw.dthmax; hw.dlmax];  col = lines(3);
 plot(ax, T.t, 100*T.X([6 8 7], :) ./ vm, 'LineWidth', 1.5);
@@ -36,7 +36,7 @@ plot(ax, R.t, 100*R.X([6 8 7], :) ./ vm, '--');
 legend(ax, {'trolley', 'slew', 'hoist'}, 'Location', 'best');  xlabel(ax, 't (s)');  ylabel(ax, '% of max velocity');
 title(ax, 'Velocities (solid plan, dashed replay)');  ax.ColorOrder = col;
 
-% --- Pin gap ---
+% Pin gap
 ax = nexttile(tl);  hold(ax, 'on');  grid(ax, 'on');
 plot(ax, T.t, 1000*(T.G.d_pin - c.r_p), 'b', R.t, 1000*(R.G.d_pin - c.r_p), 'm--');
 plot(ax, T.t, 1000*(T.G.d_cable - c.r_p), 'Color', [.4 .7 .4]);
@@ -44,7 +44,7 @@ yline(ax, 1000*c.c_clr, 'r--', 'clearance');  yline(ax, 0, 'k');
 ylim(ax, [-5, max(100, 3000*c.c_clr)]);  xlabel(ax, 't (s)');  ylabel(ax, 'gap to pin surface (mm)');
 legend(ax, {'payload (plan)', 'payload (replay)', 'cable (plan)'}, 'Location', 'best');  title(ax, 'Pin clearance');
 
-% --- Residual swing after the stop ---
+% Residual swing after the stop
 ax = nexttile(tl);  hold(ax, 'on');  grid(ax, 'on');
 Xt = c.X_end;  Xt(11) = 0;  Qt = crane_geometry(Xt, c).Qp(1:2);
 plot(ax, R.t, R.offset_mm, 'm');

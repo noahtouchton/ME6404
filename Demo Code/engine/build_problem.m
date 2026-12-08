@@ -6,7 +6,7 @@ function cfg = build_problem(task, tune)
 H   = hidden_settings();
 cfg = H;
 
-% --- What we care about ---
+% Maneuver parameters
 cfg.pin_slew_deg = task.pin.slew_deg;
 cfg.pin_x  = task.pin.radius_from_tower_mm / 1000;
 cfg.pin_y  = 0;
@@ -26,7 +26,7 @@ else
     cfg.free_tf = false;  cfg.t_f = task.t_f;  cfg.W_t = 0;
 end
 
-% --- Lab corrections ---
+% Lab corrections
 cfg.l_off = tune.L_offset_mm / 1000;
 cfg.c_clr = tune.clearance_mm / 1000;
 s = tune.limit_scale;                                 % plan inside the limits, leave margin for the real drives
@@ -34,7 +34,7 @@ cfg.dxmax  = s*H.dxmax;   cfg.dlmax  = s*H.dlmax;   cfg.dthmax  = s*H.dthmax;
 cfg.ddxmax = s*H.ddxmax;  cfg.ddlmax = s*H.ddlmax;  cfg.ddthmax = s*H.ddthmax;
 cfg.hw = H;                                           % unscaled hardware limits, for the final checks/export
 
-% --- Target winding: total angle the payload sweeps around the pin ---
+% Target winding: total angle the payload sweeps around the pin
 cfg.sweep = target_sweep(cfg);
 if ~isfield(cfg, 'W_t'), cfg.W_t = 0; end
 cfg.task = task;  cfg.tune = tune;
