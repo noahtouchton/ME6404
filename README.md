@@ -49,9 +49,14 @@ inputs are the three drive accelerations:
 | `obstacle_sdf.m` | Signed distance from the payload sphere (radius `R_pay`) to a `'box'` or `'cylinder'` obstacle. Positive means clear. Shared by the optimizer and the sim. |
 | `optimize.m` | The optimizer. Set N, the limits, the start and end poses, and the obstacles at the top, then run it. Writes `trajectory.mat`. |
 | `optimizeBVP.m` | The same move solved indirectly (PMP + `bvp4c`). The wall is a smooth barrier made of a chain of circles, the guess goes through waypoints, and it runs an adaptive continuation over `[w_t, k_wall, k_obs]`. Writes the same `trajectory.mat` format, about 15 s per solve. |
-| `run_scenarios.m` | Five tunable test maneuvers for the input-shaping comparison: 1 angle sweep, 2 pin, 3 wall, 4 lift while swinging, 5 trolley + slew. Pick `SCENARIO`, edit that scenario's knobs, run. Writes `results/<name>.mat` / `.xlsx` and `trajectory.mat`. |
+| `run_scenarios.m` | Four tunable test maneuvers for the input-shaping comparison: 1 angle sweep, 2 pin (pass or full loop), 3 wall, 4 obstacle course (3 pins). Pick `SCENARIO`, edit that scenario's knobs, run. Writes `results/<name>.mat` / `.xlsx` and `trajectory.mat`. |
 | `solve_scenario_bvp.m` | The PMP / `bvp4c` solver behind `run_scenarios.m`. It holds the real-crane limits (`machine_limits()`), aims 20 mm / 5° inside them (the limit barrier is soft), rejects poses and starting guesses outside them, and after solving prints the range each axis used and warns if any went past a hard limit. |
-| `export_xlsx.m` | Writes the crane GUI upload. The GUI's Continuous mode reads every column as a **speed** command in % of max speed, so the file holds the planned velocities: each 0.05 s row is the position change over that step / 0.05 s, as % of max speed, clipped to ±100%. Integrating the file lands exactly on the planned poses. Mode `'A'` = `time_s, trolley_pct, slew_pct, hoist_pct`, move length only; mode `'B'` = the 1601-row `Crane Traj` format. `optimize.m` writes `inputs_collocation.xlsx`, `optimizeBVP.m` writes `inputs_bvp.xlsx`. |
+| `export_xlsx.m` | Writes the crane GUI upload. The GUI's Continuous mode reads every column as a **speed** command in % of max speed, so the file holds the planned velocities: each 0.05 s row is the position change over that step / 0.05 s, as % of max speed, clipped to ±100%. Integrating the file lands exactly on the planned poses. Mode `'A'` = `time_s, trolley_pct, slew_pct, hoist_pct`, move length only; mode `'B'` = the 1601-row `Crane Traj` format, matching the lab's working `course_ei_main.xlsx`: blank column A, `Time step` is the step number 0–1600, then trolley, slew, hoist in the Tangential / Radial / Height columns (same order as A despite the names), rounded to 4 decimals. `optimize.m` writes `inputs_collocation.xlsx`, `optimizeBVP.m` writes `inputs_bvp.xlsx`. |
+| `course_fmincon.m` | Scenario 4's obstacle course solved by direct collocation with `fmincon` (bvp4c can't converge on a move this long). Set the pins, route and knobs at the top, then run. It solves several versions at once on separate cores (Parallel Computing Toolbox): every pair of `MARGINS` × `SMOOTH_WEIGHTS`. It prints a comparison table and keeps the safest good one (every pass on its route side, largest margin, then shortest t_f). Writes `results/s4_course_fmincon.mat` / `.xlsx` / `_top.png` / `.gif`, every version in `results/s4_course_fmincon_sweep/`, and `trajectory.mat`. |
+| `play_course.m` | Replays a saved course (default `results/s4_course_fmincon.mat`) in the sim with the pins: plan vs sim, limits, clearance to every pin, graphs and the 3D animation. Set `HW_LOG` to a crane output `.xlsx` to overlay the measured trolley, slew, cable length and swing on the plan. |
+| `course_solve.m` | One collocation solve behind `course_fmincon.m`. Trapezoidal defects; cost = effort + swing + jerk + time. Hard pin keep-outs at every node and every midpoint between nodes. The starting guess follows the route, with a radial swing where the trolley can't reach. |
+| `course_waypoints.m`, `course_home_pin.m`, `course_side_check.m`, `course_progress_print.m` | Obstacle-course helpers, shared with `run_scenarios.m`: the route's waypoint path, the pin the start sits on, which side of each pin the solved path actually passed (with the labeled top view), and the progress lines. |
+| `gen_crane_fjac.m`, `crane_fjac.m` | `gen_crane_fjac.m` builds the dynamics and their exact Jacobian symbolically from `crane_AB.m` and writes `crane_fjac_terms.m` (generated, don't edit). `crane_fjac.m` evaluates them at every node at once, about 7× faster than finite differences. Run `gen_crane_fjac.m` again if the model changes. |
 | `sim_trajectory.m` | Loads `trajectory.mat` and runs the trajectory through `ode45`. See the next section. |
 
 ### Hardware note (2026-11-30 run)
@@ -72,8 +77,28 @@ but slewing hard swings the payload out about 3.5°, and it clears the pin by 41
 `results/s2_pin_pass_outside_top.png` shows the trolley and payload paths. This depends on the
 model predicting the swing well; raise `OBSTACLE_MARGIN` for more room on hardware.
 
-Scenarios 3–5 still have default poses outside the real-crane ranges, so they stop with an
-error until those poses are moved.
+### Scenario 4: the obstacle course
+
+Three pins, all 0.89 m tall: pin 1 is the Scenario 2 loop pin (241°, 800 mm from the mast),
+pin 2 is at 177° / 830 mm, and pin 3 is at 119° / 758 mm. One continuous move starts and ends at
+the loop start (550 mm, 241°). The route lists the passes in order, each with a pin number and
+a side label: `'outside'` (away from the mast) or `'inside'` (nearer the mast). Listing a pin
+twice in a row turns around past it. The default loops all three pins: 1 outside, 2 inside,
+3 outside, turn, 3 inside, 2 outside, 1 inside. The trolley can't reach around the pins, so the
+outside passes need the payload to swing out past the trolley's reach.
+
+Solve it with `course_fmincon.m`. `run_scenarios.m` (`SCENARIO = 4`) builds the same course for
+bvp4c, but bvp4c doesn't converge on a move this long: it runs out of mesh or hits a singular
+Jacobian. Both print which side of each pin the payload actually passed and save a labeled top
+view.
+
+**Hardware (first run):** the crane touched pin 2 on the way back. In the sim, the closest
+approach was 27 mm at the crossover after pin 2's outside loop, where the keep-out was only
+checked at the nodes. The solve now also checks every midpoint between nodes, and the sweep
+picks the largest margin that solves.
+
+Scenario 3 still has default poses outside the real-crane ranges, so it stops with an error
+until those poses are moved.
 
 ### `sim_trajectory.m`
 

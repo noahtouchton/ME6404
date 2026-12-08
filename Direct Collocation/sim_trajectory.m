@@ -12,6 +12,13 @@ S = load(fullfile(here, 'trajectory.mat'));
 t_coast = 5;      % s of u = 0 after the maneuver
 animate = true;   % 3D animation at the end
 fps     = 30;
+save_gif = true;  % also save the animation of the move (0 to t_f, no coast) as a .gif
+gif_fps  = 15;    % GIF frame rate (every 2nd animation frame), keeps the file small
+if isfield(S, 'sim_opts')                                  % set by play_course.m
+    o = S.sim_opts;
+    if isfield(o, 'animate'), animate = o.animate; end
+    if isfield(o, 'save_gif'), save_gif = o.save_gif; end
+end
 
 % Obstacles saved by optimize.m (older trajectory files have none)
 has_obs = isfield(S, 'obs') && ~isempty(S.obs);
@@ -114,6 +121,13 @@ if animate
     hc = plot3(ax, [0 0], [0 0], [0 0], 'k-', 'LineWidth', 1.5);
     hp = plot3(ax, 0, 0, 0, 'ro', 'MarkerFaceColor', 'r', 'MarkerSize', 9);
     ht = plot3(ax, 0, 0, 0, 'r-');
+    % GIF of the move only: results/<scenario name>.gif, or trajectory.gif next to this file
+    if isfield(S, 'scenario') && isfield(S.scenario, 'name') && isfield(S.scenario, 'out_dir')
+        gif_file = fullfile(S.scenario.out_dir, [S.scenario.name '.gif']);
+    else
+        gif_file = fullfile(here, 'trajectory.gif');
+    end
+    gif_step = max(1, round(fps / gif_fps));  gif_first = true;
     for k = 1:numel(tA)
         if ~isvalid(fa), break; end
         th = XA(3, k);  Pk = PA(:, k) + lift;  Qk = QA(:, k) + lift;
@@ -123,8 +137,19 @@ if animate
         set(ht, 'XData', QA(1, 1:k), 'YData', QA(2, 1:k), 'ZData', QA(3, 1:k) + H);
         if tA(k) > S.tf, phase = 'coast (u = 0)'; else, phase = 'maneuver'; end
         title(ax, sprintf('%s   t = %.2f s', phase, tA(k)));
-        drawnow;  pause(1/fps);
+        drawnow;
+        if save_gif && tA(k) <= S.tf + 1e-9 && mod(k - 1, gif_step) == 0
+            [img, cmap] = rgb2ind(print(fa, '-RGBImage', '-r0'), 256, 'nodither');   % works with or without a display
+            if gif_first
+                imwrite(img, cmap, gif_file, 'gif', 'LoopCount', inf, 'DelayTime', gif_step/fps);
+                gif_first = false;
+            else
+                imwrite(img, cmap, gif_file, 'gif', 'WriteMode', 'append', 'DelayTime', gif_step/fps);
+            end
+        end
+        pause(1/fps);
     end
+    if save_gif && ~gif_first, fprintf('Saved the animation of the move (0 to %.2f s) to %s\n', S.tf, gif_file); end
 end
 
 %% Local functions

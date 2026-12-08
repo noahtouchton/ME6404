@@ -1,4 +1,4 @@
-%% run_scenarios.m - Five test maneuvers for comparing against input shaping
+%% run_scenarios.m - Four test maneuvers for comparing against input shaping
 %
 % HOW TO USE
 %   1. Pick a scenario number in STEP 1.
@@ -39,7 +39,7 @@
 clc; clear; close all;
 
 %% ======================= STEP 1: choose what to run =======================
-SCENARIO     = 2;       % 1 angle sweep | 2 pin | 3 wall | 4 lift while swinging | 5 trolley + slew
+SCENARIO     = 2;       % 1 angle sweep | 2 pin | 3 wall | 4 obstacle course (3 pins)
 PREVIEW_ONLY = false;   % true = only draw the starting guess and obstacles, don't solve
 RUN_SIM      = true;    % true = play the result in sim_trajectory.m after solving
 SPEED_WEIGHT = 3.0;     % speed vs. smoothness. 3 = near minimum time (fast, hits the limits).
@@ -49,8 +49,10 @@ OBSTACLE_MARGIN = 0.05; % m, extra keep-out the solver adds around every pin and
                         % barrier is soft, so fast moves push a little way into it; this keeps
                         % that out of the real obstacle. Raise it if a solve warns about going
                         % into an obstacle. The guess paths go around the margin too.
-EXPORT_MODE  = 'A';     % .xlsx format for the GUI. 'A' = time_s | trolley | slew | hoist
-                        % 'B' = Crane Traj | Time step | Tangential (slew) | Radial (trolley) | Height (hoist)
+PAYLOAD_RADIUS = 0.1651; % m, payload radius (6.5 in). The solver keeps this much clearance
+                        % between the payload center and every pin and wall; the guesses use it too.
+EXPORT_MODE  = 'B';     % .xlsx format for the GUI. 'A' = time_s | trolley | slew | hoist
+                        % 'B' = Crane Traj | Time step (0,1,2..) | Tangential (= trolley) | Radial (= slew) | Height (hoist)
                         % Both use 0.05 s steps. A stops after the move, B is padded with 0s to 1601 rows.
 
 %% ======================= STEP 2: scenario knobs ===========================
@@ -69,30 +71,33 @@ S1.tf_guess     = [];             % s, guessed move time. [] = estimated automat
 % ---------- Scenario 2: PIN ------------------------------------------------
 % A vertical pin (a thin post) the payload must go around.
 %   mode = 'pass': move from start to finish, passing the pin on one side.
-%   mode = 'loop': go all the way around the pin and back to the start pose, as TWO moves:
-%                  start -> a stop on the far side of the pin -> start, around opposite sides.
-%                  (One continuous loop with start == finish doesn't converge.) The two moves
-%                  are joined into one file; each is also saved on its own as _leg1 / _leg2.
+%   mode = 'loop': ONE continuous move from S2.start all the way around the pin and back to
+%                  S2.start (S2.finish is not used). The solver tracks the angle the payload
+%                  has turned around the pin as an extra state and requires it to reach 360 deg,
+%                  so the path has to go around. Put S2.start between the mast and the pin.
 % The default pin sits right on the slew arc between start and finish, centered at 420 mm
 % from the mast. Its keep-out zone reaches from the mast side out to ~750 mm, and the trolley
 % can't go below 500 mm, so the only way past is to swing the trolley OUT to ~800 mm while
 % slewing, then back in.
-S2.mode            = 'pass';
+S2.mode            = 'loop';
 pin_theta = 241;                  % deg, slew angle of the pin center (halfway from start to finish)
-pin_dist  = 0.42;                 % m, distance of the pin center from the mast
+pin_dist  = 0.80;                 % m, distance of the pin center from the mast
 pin_x = pin_dist * cosd(pin_theta);
 pin_y = pin_dist * sind(pin_theta);
 
 S2.pin_xy          = [pin_x pin_y];   % m, floor X/Y of the pin center
-S2.pin_radius      = 0.20;        % m, pin radius (the payload's own 8 cm radius is added for you)
+S2.pin_radius      = 0.0254;        % m, pin radius (PAYLOAD_RADIUS is added for you)
 S2.pin_height      = 0.89;         % m, pin height, used for drawing and the clearance check only
                                   % (the solver keeps the payload out of the pin's whole footprint)
-S2.start           = [0.550 1.350 196];   % pose [trolley m, cable m, slew deg]
-S2.finish          = [0.550 1.350 286];   % pose, 'pass' mode only ('loop' ends at start)
+S2.start           = [0.550 1.350 241];   % pose [trolley m, cable m, slew deg]. 'loop': also the
+                                  % finish; put it between the mast and the pin
+S2.finish          = [0.550 1.350 241];   % pose, 'pass' mode only ('loop' ends at the start)
+
+
 S2.pass_side       = 'outside';   % 'pass' mode: 'outside' = go around the far side of the pin
                                   % (away from the mast), 'inside' = the side nearer the mast
-S2.loop_direction  = 'ccw';       % 'loop' mode: 'ccw' or 'cw', seen from above
-S2.guess_clearance = 0.08;        % m, how far from the pin's keep-out zone the guess path
+S2.loop_direction  = 'ccw';       % 'loop' mode: 'ccw' or 'cw' around the pin, seen from above
+S2.guess_clearance = 0.05;        % m, how far from the pin's keep-out zone the guess path
                                   % passes. Bigger = safer start, possibly a slower answer
 S2.tf_guess        = [];          % s, guessed move time. [] = estimated automatically
 
@@ -110,22 +115,36 @@ S3.go_around       = 'B';           % which wall end the guess goes around: 'A' 
 S3.guess_clearance = 0.08;          % m, how far past the wall end's keep-out zone the guess goes
 S3.tf_guess        = [];            % s, guessed move time. [] = estimated automatically
 
-% ---------- Scenario 4: LIFT WHILE SWINGING --------------------------------
-% Slew while raising or lowering the load. The cable length, and so the swing frequency,
-% changes during the move, which a fixed-frequency input shaper can't follow.
-% The hoist is slow (30 mm/s), so a long lift sets the move time.
-S4.start    = [0.6 1.3  0];   % pose [trolley m, cable m, slew deg]
-S4.finish   = [0.6 0.7 90];   % pose. Smaller cable = load raised
-S4.tf_guess = [];             % s, guessed move time. [] = estimated automatically
-
-% ---------- Scenario 5: TROLLEY + SLEW TOGETHER ----------------------------
-% Move the trolley in or out while slewing. Slewing couples the two swing directions,
-% which per-axis input shaping ignores.
-S5.start       = [0.3  1.0  0];   % pose [trolley m, cable m, slew deg]
-S5.finish      = [0.85 1.0 60];   % pose
-S5.guess_shape = 'arc';           % starting guess: 'arc' = trolley and slew move together
-                                  % (a spiral), 'straight' = payload in a straight line
-S5.tf_guess    = [];              % s, guessed move time. [] = estimated automatically
+% ---------- Scenario 4: OBSTACLE COURSE ------------------------------------
+% Three pins. ONE continuous move from S4.start that weaves between them, passing each pin
+% on the side its route row says, and comes back to S4.start.
+S4.pins = [pin_theta pin_dist;   % pin 1: the Scenario 2 loop pin. [slew deg, distance of the pin center from the mast m]
+           177 0.830;            % pin 2
+           119 0.758];           % pin 3
+S4.pin_radius = 0.0254;          % m, radius of every pin (PAYLOAD_RADIUS is added for you)
+S4.pin_height = 0.89;            % m, pin height (all the same), used for drawing and the clearance check only
+S4.start      = S2.start;        % pose [trolley m, cable m, slew deg]; also the finish. It sits between
+                                 % the mast and pin 1, so ending there counts as passing pin 1 inside.
+% The route: the pins in the order they are passed, and on which side.
+%   'outside' = the far side of the pin (away from the mast), 'inside' = the side nearer the mast.
+%   Listing the same pin twice in a row = go past it, turn around, and pass it again.
+%   To reverse direction, list the same pin twice. Every pin the path crosses on the way has to be listed.
+% The default loops all three pins: each one is passed once each way on opposite sides, and the
+% path crosses over between neighbouring pins.
+% What the room asks (payload 165 mm + 50 mm margin, trolley 520-905 mm):
+%   pins 1, 2 (800 mm): inside is easy; outside needs the payload swung ~135 mm past the reach
+%                       (the Scenario 2 loop does this).
+%   pin 3 (720 mm):     inside needs the payload swung ~40 mm inside the trolley's 520 mm
+%                       floor; outside ~55 mm past the reach.
+S4.route = { 1  'outside'        % leave the start, swing around the outside of pin 1 ...
+             2  'inside'         % ... cross over, inside pin 2
+             3  'outside'        % ... cross over, outside pin 3
+             3  'inside'         % turn around past pin 3, back inside it (loop around pin 3)
+             2  'outside'        % cross over, outside pin 2 (loop around pin 2)
+             1  'inside' };      % cross over, back to the start inside pin 1 (loop around pin 1)
+S4.guess_clearance = 0.05;       % m, how far from each pin's keep-out zone the guess passes
+S4.turn_past       = 10;         % deg, how far past a pin's keep-out the guess turns around
+S4.tf_guess        = [];         % s, guessed move time. [] = estimated automatically
 
 %% ================= Nothing below needs editing ===========================
 here = fileparts(mfilename('fullpath'));
@@ -134,6 +153,8 @@ base = struct('name', '', 'start', [], 'finish', [], 'obstacles', struct('kind',
               'waypoints', zeros(2, 0), 'guess_shape', 'arc', 'tf_guess', [], ...
               'time_weight', SPEED_WEIGHT, 'preview_only', PREVIEW_ONLY, ...
               'obstacle_stiffness_start', 1e-2, 'obstacle_margin', OBSTACLE_MARGIN, ...
+              'payload_radius', PAYLOAD_RADIUS, 'payload_radius_start', [], ...
+              'guess_inside_ok', false, 'winding', [], ...
               'export_mode', EXPORT_MODE, ...
               'out_dir', fullfile(here, 'results'));
 
@@ -167,7 +188,7 @@ switch SCENARIO
         scn.obstacles = pin_obstacle(S2);
         scn.start     = S2.start;
         scn.tf_guess  = S2.tf_guess;
-        c = S2.pin_radius + 0.08 + OBSTACLE_MARGIN + S2.guess_clearance;   % guess radius around the pin center
+        c = S2.pin_radius + PAYLOAD_RADIUS + OBSTACLE_MARGIN + S2.guess_clearance;   % guess radius around the pin center
         switch S2.mode
             case 'pass'
                 if isequal(S2.start, S2.finish)
@@ -176,25 +197,39 @@ switch SCENARIO
                 end
                 scn.name   = sprintf('s2_pin_pass_%s', S2.pass_side);
                 scn.finish = S2.finish;
-                scn.waypoints = pin_pass_waypoints(S2, c);
-            case 'loop'
-                name = sprintf('s2_pin_loop_%s', S2.loop_direction);
-                [wp1, wp2, far_pose] = pin_loop_legs(S2, c);
-                check_reach([wp1, wp2], 'Scenario 2 (loop)', 'S2.pin_xy or S2.guess_clearance');
-                fprintf('Scenario 2 loop: stop on the far side of the pin at [%.3f m, %.3f m, %.1f deg]\n', far_pose);
-                leg1 = scn;  leg1.name = [name '_leg1'];  leg1.finish = far_pose;  leg1.waypoints = wp1;
-                leg2 = scn;  leg2.name = [name '_leg2'];  leg2.start  = far_pose;  leg2.finish = S2.start;
-                leg2.waypoints = wp2;
-                traj1 = solve_scenario_bvp(leg1);
-                traj2 = solve_scenario_bvp(leg2);
-                if ~PREVIEW_ONLY
-                    traj = join_legs(traj1, traj2, scn);
-                    save(fullfile(base.out_dir, [name '.mat']), '-struct', 'traj');
-                    save(fullfile(here, 'trajectory.mat'), '-struct', 'traj');   % what sim_trajectory.m plays
-                    export_xlsx(fullfile(base.out_dir, [name '.xlsx']), traj.t, traj.x, traj.x_ub(6:8), EXPORT_MODE);
-                    fprintf('Joined the two legs: t_f = %.2f s (%.2f + %.2f), saved %s.mat / .xlsx\n', ...
-                            traj.tf, traj1.tf, traj2.tf, name);
+                [scn.waypoints, clamped] = pin_pass_waypoints(S2, c);
+                if clamped
+                    % The circle around the pin is past the trolley's reach. The guess stops at
+                    % the reach, and the solver has to SWING the payload the rest of the way.
+                    scn.guess_inside_ok = true;
+                    fprintf(['Scenario 2: going around the pin needs the payload past the trolley''s reach,\n' ...
+                             '  so the guess stops at the reach and the solver must swing the payload around.\n']);
                 end
+            case 'loop'
+                % ONE continuous move from S2.start all the way around the pin and back to
+                % S2.start. A winding state (the angle the payload has turned around the pin)
+                % must go from 0 to 360 deg, which forces the path around the pin.
+                switch S2.loop_direction
+                    case 'ccw', sgn = 1;
+                    case 'cw',  sgn = -1;
+                    otherwise, error('S2.loop_direction must be ''ccw'' or ''cw''.');
+                end
+                scn.name   = sprintf('s2_pin_loop_%s', S2.loop_direction);
+                scn.finish = S2.start;
+                [scn.waypoints, clamped] = pin_loop_waypoints(S2, c, sgn);
+                scn.guess_shape     = 'straight';
+                scn.guess_inside_ok = clamped;
+                scn.winding = struct('center', S2.pin_xy(:), 'turns', sgn);   % checked: must turn 360 deg
+                % The full circle around the pin doesn't fit in the trolley's reach, so the guess
+                % crosses the real keep-out. Solve with a 50 mm payload first (a small keep-out
+                % the solver can swing clear of), then grow it to PAYLOAD_RADIUS as the last stage.
+                scn.payload_radius_start = min(0.05, PAYLOAD_RADIUS);
+                if clamped
+                    fprintf(['Scenario 2 loop: part of the circle around the pin is past the trolley''s reach,\n' ...
+                             '  so the guess stops at the reach and the solver must swing the payload around there.\n']);
+                end
+                check_reach(scn.waypoints, 'Scenario 2 (loop)', 'S2.pin_xy or S2.guess_clearance');
+                traj = solve_scenario_bvp(scn);
             otherwise
                 error('S2.mode must be ''pass'' or ''loop''.');
         end
@@ -211,30 +246,36 @@ switch SCENARIO
         scn.start     = S3.start;
         scn.finish    = S3.finish;
         scn.tf_guess  = S3.tf_guess;
-        scn.waypoints = wall_waypoints(S3, OBSTACLE_MARGIN);
+        scn.waypoints = wall_waypoints(S3, OBSTACLE_MARGIN, PAYLOAD_RADIUS);
         scn.guess_shape = 'straight';
         check_reach(scn.waypoints, 'Scenario 3', 'the wall ends or S3.guess_clearance');
         traj = solve_scenario_bvp(scn);
 
     case 4
         scn = base;
-        scn.name     = 's4_lift_while_swinging';
-        scn.start    = S4.start;
-        scn.finish   = S4.finish;
-        scn.tf_guess = S4.tf_guess;
+        scn.name      = 's4_obstacle_course';
+        scn.obstacles = course_obstacles(S4);
+        scn.start     = S4.start;
+        scn.finish    = S4.start;
+        scn.tf_guess  = S4.tf_guess;
+        c = S4.pin_radius + PAYLOAD_RADIUS + OBSTACLE_MARGIN + S4.guess_clearance;   % guess radius around each pin
+        [scn.waypoints, clamped] = course_waypoints(S4, c);
+        scn.guess_shape     = 'straight';
+        scn.guess_inside_ok = clamped;
+        % As in the Scenario 2 loop: the passes don't fit in the trolley's reach with the full
+        % keep-out, so solve with a 50 mm payload first, then grow it to PAYLOAD_RADIUS. The
+        % barriers keep each pass on its side of its pin the whole time.
+        scn.payload_radius_start = min(0.05, PAYLOAD_RADIUS);
+        if clamped
+            fprintf(['Scenario 4: some passes need the payload past the trolley''s reach, so the guess\n' ...
+                     '  stops at the reach and the solver must swing the payload around there.\n']);
+        end
+        check_reach(scn.waypoints, 'Scenario 4', 'S4.pins or S4.guess_clearance');
         traj = solve_scenario_bvp(scn);
-
-    case 5
-        scn = base;
-        scn.name        = 's5_trolley_and_slew';
-        scn.start       = S5.start;
-        scn.finish      = S5.finish;
-        scn.guess_shape = S5.guess_shape;
-        scn.tf_guess    = S5.tf_guess;
-        traj = solve_scenario_bvp(scn);
+        if ~isempty(traj), course_side_check(traj, S4); end
 
     otherwise
-        error('SCENARIO must be 1 to 5.');
+        error('SCENARIO must be 1 to 4.');
 end
 
 if RUN_SIM && ~PREVIEW_ONLY
@@ -250,8 +291,10 @@ function P = pose_xy(pose)
 P = pose(1) * [cosd(pose(3)); sind(pose(3))];
 end
 
-function wp = pin_pass_waypoints(S2, c)
-% Three points on a half circle of radius c around the pin, on the chosen side.
+function [wp, clamped] = pin_pass_waypoints(S2, c)
+% Points every <= 15 deg on an arc of radius c around the pin, from the start's side to the
+% finish's side through the chosen side. (Only 3 points let the straight segments between
+% them cut the corner into a tight pin.)
 pin = S2.pin_xy(:);
 radial = pin / norm(pin);                          % from the mast out through the pin
 switch S2.pass_side
@@ -264,56 +307,43 @@ a_side = atan2(side(2), side(1));
 % Directions from the pin toward the start and finish, swept through the chosen side
 a0 = atan2(A(2), A(1));  a1 = atan2(B(2), B(1));
 d0 = wrap_pi(a_side - a0);  d1 = wrap_pi(a1 - a_side);
-ang = [a0 + 0.5*d0, a_side, a_side + 0.5*d1];
+sweep = d0 + d1;                                   % from a0 to a1 through a_side
+n = max(3, ceil(abs(sweep) / deg2rad(15)));
+ang = a0 + sweep * (1:n-1) / n;
 wp = pin + c * [cos(ang); sin(ang)];
+% Keep the guess where the trolley can go (520-905 mm, with 10 mm to spare). Where the circle
+% goes past that, the payload has to get there by swinging, which the solver works out.
+r = vecnorm(wp);  r_ok = min(max(r, 0.53), 0.895);
+clamped = any(abs(r_ok - r) > 1e-9);
+wp = wp .* (r_ok ./ r);
 if norm(pose_xy(S2.start) - pin) < c || norm(pose_xy(S2.finish) - pin) < c
     warning('The start or finish pose is within guess_clearance of the pin; the guess may cut close.');
 end
 end
 
-function [wp1, wp2, far_pose] = pin_loop_legs(S2, c)
-% Points every 30 deg around a circle of radius c, starting from the start pose's side, and
-% the stop F on that circle straight across the pin from the start. Leg 1 goes start -> F
-% through the points on one half, leg 2 goes F -> start through the other half.
+function [wp, clamped] = pin_loop_waypoints(S2, c, sgn)
+% Points every 15 deg on a full circle of radius c around the pin, starting on the start
+% pose's side and going around in direction sgn (+1 ccw, -1 cw). Kept within the trolley's
+% reach (530-895 mm) like pin_pass_waypoints.
 pin = S2.pin_xy(:);
-A = pose_xy(S2.start) - pin;     % the start may sit inside the circle; the solver checks that
-switch S2.loop_direction          % the guess stays out of the pin
-    case 'ccw', sgn = 1;
-    case 'cw',  sgn = -1;
-    otherwise, error('S2.loop_direction must be ''ccw'' or ''cw''.');
-end
+A = pose_xy(S2.start) - pin;
 a0 = atan2(A(2), A(1));
-a1 = a0 + sgn*deg2rad(30:30:150);  a2 = a0 + sgn*deg2rad(210:30:330);
-wp1 = pin + c * [cos(a1); sin(a1)];
-wp2 = pin + c * [cos(a2); sin(a2)];
-F   = pin + c * [cos(a0 + pi); sin(a0 + pi)];
-% Slew at F, counted along leg 1's path from the start slew (so it is not off by 360)
-P  = [pose_xy(S2.start), wp1, F];
-th = unwrap(atan2(P(2, :), P(1, :)));
-far_pose = [norm(F), S2.start(2), S2.start(3) + rad2deg(th(end) - th(1))];
+ang = a0 + sgn*deg2rad(15:15:345);
+wp = pin + c * [cos(ang); sin(ang)];
+r = vecnorm(wp);  r_ok = min(max(r, 0.53), 0.895);
+clamped = any(abs(r_ok - r) > 1e-9);
+wp = wp .* (r_ok ./ r);
 end
 
-function traj = join_legs(a, b, scn)
-% One trajectory out of two rest-to-rest legs, the second shifted to start when the first ends.
-% Both legs' nodes are kept so the input jump at the stop stays sharp; the second leg's first
-% node is moved 1 ns later so the times stay strictly increasing (interp1 needs that).
-tb = b.t + a.tf;  tb(1) = tb(1) + 1e-9;
-traj = a;
-traj.t   = [a.t, tb];
-traj.x   = [a.x, b.x];
-traj.u   = [a.u, b.u];
-traj.lam = [a.lam, b.lam];
-traj.tf  = a.tf + b.tf;
-traj.N   = numel(traj.t) - 1;
-traj.scenario = scn;
-traj.scenario.legs = {a.scenario, b.scenario};
-traj.leg_tf = [a.tf, b.tf];
-traj.peak_swing_deg  = max(a.peak_swing_deg, b.peak_swing_deg);
-traj.min_clearance_m = min(a.min_clearance_m, b.min_clearance_m);
-traj.created = char(datetime('now'));
+function o = course_obstacles(S4)
+o = struct('kind', {}, 'xy', {}, 'radius', {}, 'height', {});
+for p = 1:size(S4.pins, 1)
+    o(p).kind = 'pin';  o(p).xy = S4.pins(p, 2) * [cosd(S4.pins(p, 1)), sind(S4.pins(p, 1))];
+    o(p).radius = S4.pin_radius;  o(p).height = S4.pin_height;
+end
 end
 
-function wp = wall_waypoints(S3, margin)
+function wp = wall_waypoints(S3, margin, r_pay)
 % Two points just past the chosen wall end: one on the start's side, one on the finish's.
 a = S3.wall_end_A(:);  b = S3.wall_end_B(:);
 switch S3.go_around
@@ -322,7 +352,7 @@ switch S3.go_around
     otherwise, error('S3.go_around must be ''A'' or ''B''.');
 end
 n = [-d(2); d(1)];                                  % normal to the wall
-c = S3.thickness/2 + 0.08 + margin + S3.guess_clearance;
+c = S3.thickness/2 + r_pay + margin + S3.guess_clearance;
 sA = sign(n.' * (pose_xy(S3.start)  - E));
 sB = sign(n.' * (pose_xy(S3.finish) - E));
 if sA == sB
