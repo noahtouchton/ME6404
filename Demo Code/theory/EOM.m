@@ -1,4 +1,4 @@
-%% EOM.m - Pontryagin's minimum principle for the tower crane, start to finish
+%% Pontryagin's minimum principle for the tower crane, start to finish
 % Run this once after changing the model or the cost. It writes the numeric
 % functions the solver uses into ../generated/ (never edit those by hand).
 %

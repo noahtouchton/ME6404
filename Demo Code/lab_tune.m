@@ -1,15 +1,11 @@
-%% lab_tune.m - Hot-tune the crane maneuver in the lab
-% Edit sections 1-2, press Run. It warm-starts from the last solution (seconds, not
-% minutes), checks the result, writes the continuous-velocity upload .xlsx into uploads/,
-% replays that exact file through the crane model and plots a preview.
-%
-% The math lives in theory/ (EOM.m derives the minimum principle, pmp_bvp.m is the
-% boundary value problem). engine/ does the numerical chores you shouldn't need to touch.
+%% Hot-tune the crane maneuver in the lab
+% Warm-start from the previous solution, export the GUI velocity commands to uploads/,
+% then replay the exported commands through the crane model.
 clear; clc;
 here = fileparts(mfilename('fullpath'));
 addpath(fullfile(here, 'theory'), fullfile(here, 'engine'), fullfile(here, 'export'), fullfile(here, 'generated'));
 
-%% 1. The maneuver (what we care about)
+%% 1. Maneuver
 % Poses are [trolley radius (mm), slew angle (deg), cable length (mm)], at rest.
 task.start  = [700 0 1000];
 task.finish = [700 0 1000];             % same as the start: loop around the pin and settle where it began
@@ -26,9 +22,8 @@ task.t_f = 8;                           % seconds, or 'min' for the fastest admi
                                         % 'min' takes several minutes: find it before the lab, then use
                                         % that time + a margin here
 
-%% 2. Lab corrections (change these based on what you see on the crane)
+%% 2. Lab calibration
 %  Symptom on the crane                                  Knob
-%  ---------------------------------------------------   -------------------------------------------
 %  Payload keeps swinging after the stop, and the        L_offset_mm  (or set measured_period_s and
 %    swing period differs from the preview                            use the value it suggests)
 %  Payload comes closer to the pin than the preview      clearance_mm up
@@ -77,7 +72,7 @@ end
 %% 6. Preview
 plot_preview(S, R);
 
-%% ---------------------------------------------------------------------------
+%%
 function same = same_problem(warm, cfg)
 % True if the saved solution was solved for exactly these optimizer-visible settings.
 same = false;

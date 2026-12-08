@@ -1,44 +1,13 @@
-%% run_scenarios.m - Five test maneuvers for comparing against input shaping
-%
-% HOW TO USE
-%   1. Pick a scenario number in STEP 1.
-%   2. Change the knobs for THAT scenario only, in its section in STEP 2. Every knob has
-%      a comment saying what it does and what units it is in.
-%   3. Press Run. The solver (Pontryagin / bvp4c, the same method as optimizeBVP.m) prints
-%      its progress, then the 3D sim plays the result.
-%   Not sure your obstacle or path setup makes sense? Set PREVIEW_ONLY = true first. It
-%   draws the starting guess and the obstacles from above in about a second, without solving.
-%
-% UNITS AND COORDINATES
-%   Lengths are in meters, angles in degrees.
-%   The crane mast is at X = 0, Y = 0. Slew angle 0 deg points along +X, 90 deg along +Y.
-%   A crane POSE is written [trolley, cable, slew]:
-%     trolley = distance of the trolley from the mast   (0.52 to 0.905 m)
-%     cable   = cable length below the jib               (0.67 to 1.43 m)
-%     slew    = jib angle                                (35 to 345 deg)
-%   These are the real crane's limits (radius 500-925 mm, hoist 650-1450 mm, slew 30-350 deg)
-%   less a small margin. The solver keeps the whole move inside them.
-%   The jib is 2.0 m above the floor, so the payload hangs at a height of 2.0 - cable.
-%   Obstacle positions are floor X/Y points in meters. To find the X/Y of a crane pose:
-%   X = trolley*cosd(slew), Y = trolley*sind(slew).
-%
-% THE STARTING GUESS
-%   The solver needs a rough path to start from. Each scenario builds one for you from its
-%   knobs, so you rarely need to touch it. If a solve fails, the knobs worth trying first are
-%   tf_guess (the guessed move time) and guess_clearance (how wide the guess goes around
-%   obstacles).
-%
-% OUTPUT (in the results/ folder)
-%   <name>.mat    the solved trajectory (same format as optimizeBVP.m)
-%   <name>.xlsx   the planned SPEEDS as % of max speed, for the crane GUI upload
-%                 (the GUI's Continuous mode reads each column as a speed command)
-%                 (format A or B, chosen with EXPORT_MODE)
-%   The last solve is also copied to trajectory.mat, which sim_trajectory.m plays.
-%   The hardware limits are fixed and set in solve_scenario_bvp.m.
+%% Five test maneuvers for comparing against input shaping
+% Poses use [trolley radius (m), cable length (m), slew (deg)]. The mast is
+% at the origin; positive slew runs from +X toward +Y. Height = 2.0 m - cable length.
+% Planning bounds include a margin inside the hardware limits in solve_scenario_bvp.
+% PREVIEW_ONLY plots the initial path. tf_guess and guess_clearance set its duration and clearance.
+% Each solve writes a trajectory and GUI speed commands to results/. sim_trajectory reads trajectory.mat.
 
 clc; clear; close all;
 
-%% ======================= STEP 1: choose what to run =======================
+%% Run settings
 SCENARIO     = 2;       % 1 angle sweep | 2 pin | 3 wall | 4 lift while swinging | 5 trolley + slew
 PREVIEW_ONLY = false;   % true = only draw the starting guess and obstacles, don't solve
 RUN_SIM      = true;    % true = play the result in sim_trajectory.m after solving
@@ -53,9 +22,9 @@ EXPORT_MODE  = 'A';     % .xlsx format for the GUI. 'A' = time_s | trolley | sle
                         % 'B' = Crane Traj | Time step | Tangential (slew) | Radial (trolley) | Height (hoist)
                         % Both use 0.05 s steps. A stops after the move, B is padded with 0s to 1601 rows.
 
-%% ======================= STEP 2: scenario knobs ===========================
+%% Scenario parameters
 
-% ---------- Scenario 1: ANGLE SWEEP ----------------------------------------
+% Scenario 1: ANGLE SWEEP
 % A pure slew, rest to rest, at a fixed trolley position and cable length. One solve per
 % angle in sweep_angles, so you can plot move time vs. slew angle. Short slews are where
 % an input shaper's added delay hurts most.
@@ -66,7 +35,7 @@ S1.sweep_angles = [15 30 60 90];  % deg, how far to slew. Each one is a separate
                                   % Negative = slew the other way.
 S1.tf_guess     = [];             % s, guessed move time. [] = estimated automatically
 
-% ---------- Scenario 2: PIN ------------------------------------------------
+% Scenario 2: PIN
 % A vertical pin (a thin post) the payload must go around.
 %   mode = 'pass': move from start to finish, passing the pin on one side.
 %   mode = 'loop': go all the way around the pin and back to the start pose, as TWO moves:
@@ -96,7 +65,7 @@ S2.guess_clearance = 0.08;        % m, how far from the pin's keep-out zone the 
                                   % passes. Bigger = safer start, possibly a slower answer
 S2.tf_guess        = [];          % s, guessed move time. [] = estimated automatically
 
-% ---------- Scenario 3: WALL -----------------------------------------------
+% Scenario 3: WALL
 % A straight wall between the start and finish. The payload has to go around one end.
 % To test "stop right next to a wall", put the finish pose close to the wall instead,
 % on the same side as the start.
@@ -110,7 +79,7 @@ S3.go_around       = 'B';           % which wall end the guess goes around: 'A' 
 S3.guess_clearance = 0.08;          % m, how far past the wall end's keep-out zone the guess goes
 S3.tf_guess        = [];            % s, guessed move time. [] = estimated automatically
 
-% ---------- Scenario 4: LIFT WHILE SWINGING --------------------------------
+% Scenario 4: LIFT WHILE SWINGING
 % Slew while raising or lowering the load. The cable length, and so the swing frequency,
 % changes during the move, which a fixed-frequency input shaper can't follow.
 % The hoist is slow (30 mm/s), so a long lift sets the move time.
@@ -118,7 +87,7 @@ S4.start    = [0.6 1.3  0];   % pose [trolley m, cable m, slew deg]
 S4.finish   = [0.6 0.7 90];   % pose. Smaller cable = load raised
 S4.tf_guess = [];             % s, guessed move time. [] = estimated automatically
 
-% ---------- Scenario 5: TROLLEY + SLEW TOGETHER ----------------------------
+% Scenario 5: TROLLEY + SLEW TOGETHER
 % Move the trolley in or out while slewing. Slewing couples the two swing directions,
 % which per-axis input shaping ignores.
 S5.start       = [0.3  1.0  0];   % pose [trolley m, cable m, slew deg]
@@ -127,7 +96,7 @@ S5.guess_shape = 'arc';           % starting guess: 'arc' = trolley and slew mov
                                   % (a spiral), 'straight' = payload in a straight line
 S5.tf_guess    = [];              % s, guessed move time. [] = estimated automatically
 
-%% ================= Nothing below needs editing ===========================
+%% Scenario setup
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 base = struct('name', '', 'start', [], 'finish', [], 'obstacles', struct('kind', {}), ...
@@ -241,7 +210,7 @@ if RUN_SIM && ~PREVIEW_ONLY
     run(fullfile(here, 'sim_trajectory.m'));     % plays trajectory.mat (the last solve)
 end
 
-%% ---------------- helpers: turn the knobs into a guess path ----------------
+%% Initial path helpers
 function o = pin_obstacle(S2)
 o = struct('kind', 'pin', 'xy', S2.pin_xy, 'radius', S2.pin_radius, 'height', S2.pin_height);
 end

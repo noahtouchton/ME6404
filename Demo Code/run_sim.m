@@ -1,4 +1,4 @@
-%% run_sim.m - Plot and animate the saved maneuver (no solving)
+%% Plot and animate the saved maneuver (no solving)
 % Shows results/solution.mat, the last thing lab_tune.m solved. Set in_file to show another
 % (e.g. one of the .mat files saved next to each upload in uploads/).
 % Drawn in the model frame: the pin is on the +X axis.
@@ -22,7 +22,7 @@ t_man = linspace(0, t_f, round(t_f*fps));
 T = crane_trajectory(S, t_man);
 M = crane_metrics(T, cfg);
 
-%% 3. Coast: freeze the actuators (U = 0) and integrate the real nonlinear EOM forward
+%% 3. Coast response with zero actuator acceleration
 t_c     = t_f + (0 : 1/fps : t_coast);
 coast_f = @(t, X) crane_dynamics(X, zeros(3, 1), params);
 [~, Xc] = ode45(coast_f, t_c, T.X(:, end), odeset('RelTol', 1e-10, 'AbsTol', 1e-12));
@@ -30,7 +30,7 @@ Xc  = Xc(2:end, :).';                       % ode45 returns rows; drop the repea
 t_c = t_c(2:end);
 Gc  = crane_geometry(Xc, cfg);
 
-% Maneuver + coast, in the variable names the plots use
+% Combine maneuver and coast samples
 k_end  = numel(t_man);                      % index of the last maneuver sample (t = t_f)
 t_sim  = [t_man, t_c];
 Nt     = numel(t_sim);
