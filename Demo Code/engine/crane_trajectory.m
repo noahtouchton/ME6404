@@ -1,5 +1,4 @@
 function T = crane_trajectory(S, t)
-% States, optimal inputs u*, Hamiltonian and geometry of saved solution S at real times t.
 p = crane_params(S.cfg);
 Z = crane_eval(S, t);
 N = numel(t);

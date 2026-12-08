@@ -10,7 +10,6 @@ q = [x; l; th; phi; psi];
 dq = [dx; dl; dth; dphi; dpsi];
 ddq = [ddx; ddl; ddth; ddphi; ddpsi];
 
-%Total time derivative d/dt using Chain Rule
 fulldiff = @(expr) jacobian(expr, [q;dq]) * [dq; ddq];
 
 ax = [1; 0; 0];
@@ -28,7 +27,6 @@ cz = simplify(cross(cx, cy));
 w_A = dth*az;
 w_C = dth*az - dphi*by - dpsi*cx;
 
-%Transport Theorum Helper for any vector expressed in A to G
 ddt_G = @(v) fulldiff(v) + cross(w_A, v);
 
 r_Q = x*ax - l*cz;
@@ -38,7 +36,6 @@ a_Q = simplify(ddt_G(v_Q));
 
 F_Q = -m*g*az + T*cz;
 
-% Divide out m so MATLAB doesn't tack on '| m == 0'
 eom_phi = simplify(dot(F_Q - m*a_Q, cx) / m) == 0;
 eom_psi = simplify(dot(F_Q - m*a_Q, cy) / m) == 0;
 
@@ -56,10 +53,10 @@ fprintf('ddpsi = \n'); pretty(ddpsi_expr);
 
 X = [q; dq];
 U = [ddx; ddl; ddth];
-f = [dq; U; ddphi_expr; ddpsi_expr]; %f = x_dot so this comes up with the derivatives for each term
+f = [dq; U; ddphi_expr; ddpsi_expr];
 
-B = simplify(jacobian(f, U)); % taking df/dU will just give all the terms that are multiplied by U
-A = simplify(subs(f, U, zeros(3,1))); %plugging in zero for U gives the A(x) terms
+B = simplify(jacobian(f, U));
+A = simplify(subs(f, U, zeros(3,1)));
 
 assert(isequal(simplify(f-(A+B*U)), sym(zeros(10,1))), 'f is not affine in u');
 

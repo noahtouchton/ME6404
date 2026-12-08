@@ -1,11 +1,6 @@
 function dist = obstacle_sdf(p, ob, R_pay)
-% Signed distance from a payload of radius R_pay centered at p (3x1, ground frame,
-% Z up from the floor) to obstacle ob (one element of the obs struct from optimize.m).
-% Positive = clear, negative = penetrating. Shared by optimize.m and sim_trajectory.m.
 switch ob.type
     case 'box'
-        % Vector from box center to payload center, in the box's frame (optional ob.yaw =
-        % rotation about Z, rad), folded into the positive octant
         r = p - ob.center;
         if isfield(ob, 'yaw') && ~isempty(ob.yaw) && ob.yaw ~= 0
             c = cos(ob.yaw);  s = sin(ob.yaw);

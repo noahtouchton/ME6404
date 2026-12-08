@@ -1,40 +1,29 @@
 %% Hot-tune the crane maneuver in the lab
-% Warm-start from the previous solution, export the GUI velocity commands to uploads/,
-% then replay the exported commands through the crane model.
 clear; clc;
 here = fileparts(mfilename('fullpath'));
 addpath(fullfile(here, 'theory'), fullfile(here, 'engine'), fullfile(here, 'export'), fullfile(here, 'generated'));
 
 %% 1. Maneuver
-% Poses are [trolley radius (mm), slew angle (deg), cable length (mm)], at rest.
 task.start  = [700 0 1000];
-task.finish = [700 0 1000];             % same as the start: loop around the pin and settle where it began
+task.finish = [700 0 1000];
 
-task.pin.radius_mm            = 30;     % pin's own radius
-task.pin.radius_from_tower_mm = 900;    % where it stands: radius ...
-task.pin.slew_deg             = 0;      % ... and slew angle of its center
-task.pin.top_depth_mm         = 750;    % pin top, measured down from the jib (the cable can't cross the pin below this)
+task.pin.radius_mm            = 30;
+task.pin.radius_from_tower_mm = 900;
+task.pin.slew_deg             = 0;
+task.pin.top_depth_mm         = 750;
 
-task.passes_behind = 1;                 % times the payload goes behind the pin (far side from the tower)
-task.direction     = 'auto';            % 'auto' = shortest way, or '+' / '-' (sense of the slew angle)
+task.passes_behind = 1;
+task.direction     = 'auto';
 
-task.t_f = 8;                           % seconds, or 'min' for the fastest admissible maneuver (~6.9 s here).
-                                        % 'min' takes several minutes: find it before the lab, then use
-                                        % that time + a margin here
+task.t_f = 8;
 
 %% 2. Lab calibration
-%  Symptom on the crane                                  Knob
-%  Payload keeps swinging after the stop, and the        L_offset_mm  (or set measured_period_s and
-%    swing period differs from the preview                            use the value it suggests)
-%  Payload comes closer to the pin than the preview      clearance_mm up
-%  Drives lag or saturate, path shape is off             limit_scale  down (e.g. 0.9)
-%  An axis travels more/less than commanded              axis_gain    (export only: no re-solve)
-tune.L_offset_mm  = 0;                  % pendulum effectively hangs at cable length + this
-tune.clearance_mm = 20;                 % gap kept between payload and pin surface
-tune.limit_scale  = 1.0;                % plan at this fraction of the velocity/acceleration limits
-tune.axis_gain    = [1 1 1];            % [trolley slew hoist] actual / commanded travel
+tune.L_offset_mm  = 0;
+tune.clearance_mm = 20;
+tune.limit_scale  = 1.0;
+tune.axis_gain    = [1 1 1];
 
-measured_period_s = [];                 % optional: residual swing period seen after the stop (s)
+measured_period_s = [];
 
 %% 3. Solve (skipped if sections 1-2 didn't change anything the optimizer sees)
 sol_file = fullfile(here, 'results', 'solution.mat');
@@ -54,7 +43,7 @@ print_summary(S);
 out = fullfile(here, 'uploads', sprintf('trajectory_%s.xlsx', char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
 if ~isfolder(fileparts(out)), mkdir(fileparts(out)); end
 cmd = export_continuous(S, out, tune);
-save(strrep(out, '.xlsx', '.mat'), '-struct', 'S');       % the solution that made this file
+save(strrep(out, '.xlsx', '.mat'), '-struct', 'S');
 R = simulate_commands(S, cmd);
 fprintf('\nUpload file: %s\n', out);
 fprintf('  replay of the file: %.2f s, end error %+.1f mm / %+.2f deg / %+.1f mm, pin gap %.1f mm, cable gap %.1f mm\n', ...
@@ -72,12 +61,10 @@ end
 %% 6. Preview
 plot_preview(S, R);
 
-%%
 function same = same_problem(warm, cfg)
-% True if the saved solution was solved for exactly these optimizer-visible settings.
 same = false;
 if ~isstruct(warm) || ~isfield(warm, 'cfg') || ~isfield(warm.cfg, 'task'), return; end
-strip = @(t) rmfield(t, intersect(fieldnames(t), {'axis_gain'}));   % axis_gain only affects the export
+strip = @(t) rmfield(t, intersect(fieldnames(t), {'axis_gain'}));
 same = isequal(warm.cfg.task, cfg.task) && isequal(strip(warm.cfg.tune), strip(cfg.tune)) ...
        && all(isfield(warm.cfg, param_names()));
 end

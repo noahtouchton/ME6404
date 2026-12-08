@@ -1,15 +1,13 @@
 function [sol, ok, info] = bvp_attempt(guess, cfg)
-% One bvp4c solve of the PMP boundary value problem for cfg, with every acceptance check.
-% Returns the guess unchanged when the solve fails, so callers can just retry.
 B = pmp_bvp(cfg);
 opts = bvpset(cfg.bvp, 'BCJacobian', B.bcjac, 'Vectorized', 'on');
 
-g = guess;                                   % match the guess to fixed / free t_f
+g = guess;
 if B.free_tf && ~isfield(g, 'parameters'), g.parameters = cfg.t_f; end
 if ~B.free_tf && isfield(g, 'parameters'), g = rmfield(g, 'parameters'); end
 
 lastwarn('');
-w = warning('off', 'MATLAB:bvp4c:RelTolNotMet');      % checked below through maxres instead
+w = warning('off', 'MATLAB:bvp4c:RelTolNotMet');
 try
     sol = bvp4c(B.ode, B.bc, g, opts);
     msg = lastwarn;

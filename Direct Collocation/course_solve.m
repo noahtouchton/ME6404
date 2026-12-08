@@ -1,21 +1,9 @@
 function [traj, info] = course_solve(P, q, tag)
-% COURSE_SOLVE  One fmincon (direct collocation) solve of the obstacle course.
-%   [traj, info] = course_solve(P, q, tag)
-%   P   : settings struct built by course_fmincon.m (pins, route, weights, margin, ...)
-%   q   : parallel.pool.DataQueue for progress lines when run on a worker, or [] to print here
-%   tag : short label for the progress lines (e.g. 'm50 s1')
-%   traj: the trajectory, in the format sim_trajectory.m plays (not saved here)
-%   info: summary (t_f, clearance, exit flag, whether every pass is on its route side, ...)
-%
-% Unknowns: 10 states + 3 inputs at N+1 nodes, and t_f. Cost: effort + swing + jerk + time.
-% Equality: trapezoidal dynamics. Inequality: payload outside every pin's keep-out circle at
-% every node AND at the midpoint between nodes (so the path can't cut a pin between nodes).
-% Bounds: crane limits, max speeds/accelerations, at rest at start and finish.
 if nargin < 2, q = []; end
 if nargin < 3, tag = ''; end
 t_start = tic;
 
-lim.x  = [0.500 0.925] + [0.02 -0.02];          % the real crane's limits, less a small margin
+lim.x  = [0.500 0.925] + [0.02 -0.02];
 lim.l  = [0.650 1.450] + [0.02 -0.02];
 lim.th = deg2rad([30 350] + [5 -5]);
 v_max  = [72.6e-3; 30.0e-3; deg2rad(32.4)];
@@ -32,7 +20,6 @@ xF = xI;
 %% swing makes up the rest; even pace with a smooth start and stop
 sw = deg2rad(P.max_swing_deg);
 if isfield(P, 'warm') && ~isempty(P.warm)
-    % refine: start from an earlier answer, on a grid of P.nodes_per_s
     tf0 = P.warm.tf;
     N  = max(60, round(P.nodes_per_s * tf0));
     n  = N + 1;
@@ -119,8 +106,6 @@ info.tag = tag;  info.margin = P.margin;  info.smooth_weight = P.smooth_weight;
 info.tf = tf;  info.clear_mm = 1000*clear_m;  info.flag = flag;  info.iterations = out.iterations;
 info.violation = out.constrviolation;  info.seconds = toc(t_start);
 info.peak_swing_deg = rad2deg(max(acos(cos(X(4, :)).*cos(X(5, :)))));
-% smoothness: RMS jerk (input rate, each axis over its max accel, per second) and stalls
-% (slew speed dropping under 15% of max away from the start/finish ramps and turnarounds)
 dU = diff(U, 1, 2) / (tf/N);
 info.jerk_rms = sqrt(mean(sum((dU ./ u_max).^2, 1)));
 w  = abs(X(8, :)) / v_max(3);
@@ -132,11 +117,7 @@ info.feasible = out.constrviolation < 1e-4;
 info.stopped_early = flag == -1;
 end
 
-%%
 function stop = progress_fn(ov, state, tf, P, q, tag)
-% Every 50 iterations: a progress line to the client's DataQueue (parallel) or printed here.
-% Also stops the solve early when it runs past P.time_limit_s, or when it is still infeasible
-% and the violation hasn't dropped by a third over the last P.stall_iters iterations (stuck).
 persistent t0 v_ref
 stop = false;  note = '';
 switch state
@@ -161,8 +142,6 @@ end
 end
 
 function [J, g] = cost_fn(Z, ix, iu, itf, N, R, wq, w_t, w_s, w_j)
-% effort 0.5*u'Ru + swing w_s*((phi^2 + psi^2)/ref^2), both integrated (trapezoid), + w_t*t_f
-% + jerk w_j * integral of tj^2 * du/dt' R du/dt (tj = 0.5 s), which smooths out stop-and-go
 tf = Z(itf);  U = Z(iu);  S = Z(ix(4:5, :));  dt = tf/N;
 ref = deg2rad(10);  tj = 0.5;
 e  = 0.5 * sum(R .* U.^2, 1) + w_s * sum(S.^2, 1) / ref^2;
@@ -180,8 +159,6 @@ g(itf) = sum(wq .* e)/N + w_t - Jj/tf;
 end
 
 function [c, ceq, Gc, Gceq] = con_fn(Z, ix, iu, itf, N, pin_xy, rho)
-% Equality: trapezoidal dynamics defects. Inequality: pin keep-outs at every node and every
-% midpoint. Exact sparse Jacobians, all nodes at once (crane_fjac.m).
 nx = 10;  nu = 3;  n = N + 1;  nZ = numel(Z);
 X = Z(ix);  U = Z(iu);  tf = Z(itf);  dt = tf/N;
 [F, Jx, Ju] = crane_fjac(X, U);
@@ -203,11 +180,10 @@ I = [rx(:); rx(:); ru(:); ru(:); (1:nx*N).'];
 C = [cx0(:); cx1(:); cu0(:); cu1(:); itf*ones(nx*N, 1)];
 V = [Bx0(:); Bx1(:); Bu0(:); Bu1(:); Bt(:)];
 Gceq = sparse(C, I, V, nZ, nx*N);
-% pins: c = 1 - |q - pin|^2 / rho^2 <= 0, at the nodes, then at the midpoints
 [Q, dQ]   = payload_xy(X);
 [Qm, dQm] = payload_xy(0.5*(X(:, 1:N) + X(:, 2:n)));
 np = size(pin_xy, 2);
-nc = n + N;                                      % constraints per pin
+nc = n + N;
 c  = zeros(nc*np, 1);
 Ii = cell(np, 1);  Ci = Ii;  Vi = Ii;
 for j = 1:np
@@ -215,8 +191,8 @@ for j = 1:np
     dm = Qm - pin_xy(:, j);
     c((j-1)*nc + (1:n))     = 1 - sum(d.^2, 1).'  / rho^2;
     c((j-1)*nc + n + (1:N)) = 1 - sum(dm.^2, 1).' / rho^2;
-    g  = -2/rho^2 * squeeze(sum(reshape(d, 2, 1, n) .* dQ, 1));      % 5 x n
-    gm = -1/rho^2 * squeeze(sum(reshape(dm, 2, 1, N) .* dQm, 1));    % 5 x N, half to each node
+    g  = -2/rho^2 * squeeze(sum(reshape(d, 2, 1, n) .* dQ, 1));
+    gm = -1/rho^2 * squeeze(sum(reshape(dm, 2, 1, N) .* dQm, 1));
     rn = repmat((j-1)*nc + (1:n), 5, 1);
     rm = repmat((j-1)*nc + n + (1:N), 5, 1);
     Ii{j} = [rn(:); rm(:); rm(:)];
@@ -227,7 +203,6 @@ Gc = sparse(vertcat(Ci{:}), vertcat(Ii{:}), vertcat(Vi{:}), nZ, nc*np);
 end
 
 function [Q, dQ] = payload_xy(X)
-% Payload center X/Y in the ground frame, and its derivatives wrt [x l th phi psi].
 x = X(1, :);  l = X(2, :);  th = X(3, :);  phi = X(4, :);  psi = X(5, :);
 rx = x + l.*sin(phi).*cos(psi);  ry = l.*sin(psi);
 ct = cos(th);  st = sin(th);

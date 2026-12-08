@@ -1,51 +1,40 @@
 %% the obstacle course (Scenario 4) solved by direct collocation with fmincon
-% course_solve optimizes a closed route with 10 states and 3 inputs at each of N+1
-% nodes plus the final time. Trapezoidal defects enforce dynamics. Pin clearance is
-% checked at nodes and midpoints. The cost includes effort, swing, jerk and move time.
-% Sweep MARGINS and SMOOTH_WEIGHTS in parallel when available. Among feasible runs
-% with the correct pin passes, prefer larger margin, then lower RMS jerk.
-% The selected trajectory, spreadsheet and plots are written to results/.
 
 clc; clear; close all;
 
 %% Parameters
-P.pins = [241 0.800;             % pin 1 (the Scenario 2 loop pin): [slew deg, distance from the mast m]
-          177 0.830;             % pin 2
-          119 0.758];            % pin 3
-P.pin_radius = 0.0254;           % m, every pin
-P.pin_height = 0.89;             % m, for drawing and the sim's clearance check
-P.start = [0.550 1.350 241];     % pose [trolley m, cable m, slew deg]; also the finish
-% Passes in order: pin number and 'outside' (away from the mast) or 'inside' (nearer the mast).
-% Same pin twice in a row = turn around past it. A pin passed once each way on opposite sides
-% gets looped. This one loops all three pins (crossing over between them).
+P.pins = [241 0.800;
+          177 0.830;
+          119 0.758];
+P.pin_radius = 0.0254;
+P.pin_height = 0.89;
+P.start = [0.550 1.350 241];
 P.route = { 1 'outside'
             2 'inside'
             3 'outside'
             3 'inside'
             2 'outside'
             1 'inside' };
-P.payload_radius  = 0.1651;      % m
-P.speed_weight    = 3.0;         % speed vs. smoothness, as in run_scenarios.m (3 = near minimum time)
-P.nodes_per_s     = 12;          % collocation nodes per second of guessed move time
-P.swing_weight    = 1.0;         % cost on swing: integral of (swing / 10 deg)^2; 0 = off (wild swings)
-P.max_swing_deg   = 25;          % deg, hard limit on both swing angles
-P.guess_clearance = 0.05;        % m, how far outside the keep-outs the guess aims
-P.guess_pace      = 0.8;         % the guess moves at this fraction of max speed (slowest axis)
-P.ramp_s          = 3;           % s, the guess's speed-up / slow-down time at the start and end
-P.turn_past       = 10;          % deg, how far past a pin's keep-out the guess turns around
-P.max_iter        = 5000;        % fmincon iterations per version
-P.time_limit_s    = 1500;        % s, stop a version that runs longer than this
-P.stall_iters     = 400;         % stop a version still infeasible whose violation hasn't dropped by a
-                                 % third over this many iterations (it's stuck; frees the core)
+P.payload_radius  = 0.1651;
+P.speed_weight    = 3.0;
+P.nodes_per_s     = 12;
+P.swing_weight    = 1.0;
+P.max_swing_deg   = 25;
+P.guess_clearance = 0.05;
+P.guess_pace      = 0.8;
+P.ramp_s          = 3;
+P.turn_past       = 10;
+P.max_iter        = 5000;
+P.time_limit_s    = 1500;
+P.stall_iters     = 400;
 
-% The sweep: every pair below is one version, solved on its own core.
-MARGINS        = [0.050 0.065 0.080 0.095]; % m, extra keep-out around every pin (bigger = safer)
-SMOOTH_WEIGHTS = [2 4 8 16];           % cost on how fast the inputs change (bigger = smoother)
+MARGINS        = [0.050 0.065 0.080 0.095];
+SMOOTH_WEIGHTS = [2 4 8 16];
 USE_PARALLEL   = true;
-REFINE_NODES_PER_S = 24;                % then re-solve the good ones on this finer grid (0 = off)
+REFINE_NODES_PER_S = 24;
 
-EXPORT_MODE = 'B';               % 'A' or 'B', as in run_scenarios.m
-RUN_SIM     = true;              % play the chosen result (and save the GIF) with sim_trajectory.m
+EXPORT_MODE = 'B';
+RUN_SIM     = true;
 NAME        = 's4_course_fmincon';
 
 %% setup
@@ -55,7 +44,7 @@ out_dir = fullfile(here, 'results');
 sweep_dir = fullfile(out_dir, [NAME '_sweep']);
 if ~isfolder(sweep_dir), mkdir(sweep_dir); end
 if ~isfile(fullfile(here, 'crane_fjac_data.mat')), run(fullfile(here, 'gen_crane_fjac.m')); end
-v_max = [72.6e-3; 30.0e-3; deg2rad(32.4)];       % for the export
+v_max = [72.6e-3; 30.0e-3; deg2rad(32.4)];
 P.name = NAME;  P.out_dir = out_dir;
 S4 = struct('pins', P.pins, 'pin_radius', P.pin_radius, 'pin_height', P.pin_height, ...
             'start', P.start, 'route', {P.route}, 'turn_past', P.turn_past);
@@ -87,8 +76,6 @@ t_all = tic;
 [trajs, infos] = solve_all(Pv, tags, par);
 fprintf('All %d versions done in %.0f s.\n', nv, toc(t_all));
 
-% Refine: re-solve every good version on a finer grid, starting from its answer. The coarse
-% grid's swing error between nodes can eat most of the margin (the sim shows it).
 if REFINE_NODES_PER_S > P.nodes_per_s
     ok = find(cellfun(@(I) ~isfield(I, 'error') && I.feasible && I.passes_ok, infos)).';
     Pr = Pv(ok);  tr = tags(ok);
@@ -104,7 +91,7 @@ if REFINE_NODES_PER_S > P.nodes_per_s
         if ~isfield(I, 'error') && I.feasible && I.passes_ok
             trajs{ok(j)} = tj2{j};  infos{ok(j)} = I;
         else
-            infos{ok(j)}.feasible = false;          % only the refined answer counts
+            infos{ok(j)}.feasible = false;
             fprintf('  %s: the refined solve failed; dropping this version\n', tr{j});
         end
     end
@@ -147,7 +134,6 @@ export_xlsx(fullfile(out_dir, [NAME '.xlsx']), traj.t, traj.x, v_max, EXPORT_MOD
 if RUN_SIM, run(fullfile(here, 'sim_trajectory.m')); end
 
 function [trajs, infos] = solve_all(Pv, tags, par)
-% Every version, in parallel (one per core, progress through a DataQueue) or one by one.
 nv = numel(Pv);  trajs = cell(nv, 1);  infos = cell(nv, 1);
 if par
     q = parallel.pool.DataQueue;
@@ -163,7 +149,6 @@ end
 end
 
 function [traj, info] = solve_one(P, q, tag)
-% One version; a failure is reported in the table instead of stopping the sweep.
 try
     [traj, info] = course_solve(P, q, tag);
 catch err

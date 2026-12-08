@@ -1,10 +1,4 @@
 function ok = course_side_check(traj, S4, do_plot, quiet)
-% Which side of which pin the SOLVED payload path actually went, in order, against S4.route.
-% A pass = the payload crossing the line from the mast through a pin center. Also draws the
-% top view with a label at every pass and saves it as <name>_top.png.
-%   do_plot (default true) : draw and save the top view
-%   quiet   (default false): no table, no warning (for the parallel sweep's workers)
-%   ok : true if every pass is on the side the route asks for
 if nargin < 3, do_plot = true; end
 if nargin < 4, quiet = false; end
 X = traj.x;  t = traj.t(:).';
@@ -12,15 +6,13 @@ x = X(1, :);  l = X(2, :);  th = X(3, :);  phi = X(4, :);  psi = X(5, :);
 rx = x + l.*sin(phi).*cos(psi);  ry = l.*sin(psi);
 qx = rx.*cos(th) - ry.*sin(th);  qy = rx.*sin(th) + ry.*cos(th);
 ang = rad2deg(unwrap(atan2(qy, qx)));
-ang = ang - ang(1) + mod(ang(1), 360);              % slew-style angle, 0-360 (the crane can't wrap)
+ang = ang - ang(1) + mod(ang(1), 360);
 rad = hypot(qx, qy);
-ev = zeros(0, 5);                   % [time, pin, side (1 outside, 0 inside), index, direction]
+ev = zeros(0, 5);
 [home, ~] = course_home_pin(S4);
 for p = 1:size(S4.pins, 1)
     thp = S4.pins(p, 1);
     if p == home
-        % The start sits on this pin's line. Shift the line 0.5 deg to the side the path
-        % leaves toward, so the start counts as on that side and coming home is a crossing.
         k0 = find(abs(ang - ang(1)) > 1, 1);
         if ~isempty(k0), thp = thp - 0.5*sign(ang(k0) - ang(1)); end
     end
@@ -28,11 +20,10 @@ for p = 1:size(S4.pins, 1)
     for i = find(diff(f >= 0) ~= 0)
         a = f(i) / (f(i) - f(i+1));
         r = rad(i) + a*(rad(i+1) - rad(i));
-        ev(end+1, :) = [t(i) + a*(t(i+1) - t(i)), p, r > S4.pins(p, 2), i, sign(f(i+1) - f(i))]; %#ok<AGROW>
+        ev(end+1, :) = [t(i) + a*(t(i+1) - t(i)), p, r > S4.pins(p, 2), i, sign(f(i+1) - f(i))];
     end
 end
 ev = sortrows(ev, 1);
-% A crossing undone right away (same pin, same side, back the other way) is a wiggle, not a pass.
 k = 1;
 while k < size(ev, 1)
     if all(ev(k, 2:3) == ev(k+1, 2:3)) && ev(k, 5) == -ev(k+1, 5)

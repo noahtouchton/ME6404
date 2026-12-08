@@ -1,31 +1,23 @@
 %% top view of the obstacle course: trolley, payload measured and simulated
-%
-% Plan view in the course frame (pin 1 on +X, tower at the origin, mm). Draws:
-%   - the trolley path (dotted gray, from the crane log if given, else the plan)
-%   - the payload path measured by the crane (green, with arrows for the direction of travel)
-%   - the payload path simulated from the plan (black dashed; ode45 through dynamics.m)
-%   - the pins, their keep-out (pin + payload radius, dashed), the tower and the start/end
-% Saves results/<COURSE>_topview.png.
 
 clear; clc; close all;
 %% Parameters
-COURSE  = 's4_course_fmincon';        % results/<COURSE>.mat
-HW_LOG  = '/Volumes/Public/Tower Crane/Course/2026-12-03_14-49-36_445276.xlsx';   % '' = sim only
-PIN_DRAW_R = 60;                      % mm, size the pins are drawn (the keep-out ring is to scale)
-ARROW_EVERY = 3.0;                    % s of travel between direction arrows
-ARROW_SIZE  = 38;                     % mm
+COURSE  = 's4_course_fmincon';
+HW_LOG  = '/Volumes/Public/Tower Crane/Course/2026-12-03_14-49-36_445276.xlsx';
+PIN_DRAW_R = 60;
+ARROW_EVERY = 3.0;
+ARROW_SIZE  = 38;
 FONT = 20;
 
 %% data
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 S = load(fullfile(here, 'results', [COURSE '.mat']));
-rot = -S.x(3, 1);                                  % course frame: the start (and pin 1) on +X
+rot = -S.x(3, 1);
 R2 = @(a) [cos(a) -sin(a); sin(a) cos(a)];
 pay = @(x, l, th, phi, psi) [ (x + l.*sin(phi).*cos(psi)).*cos(th) - l.*sin(psi).*sin(th);
                                       (x + l.*sin(phi).*cos(psi)).*sin(th) + l.*sin(psi).*cos(th)];
 
-% simulated payload: the plan's inputs through the nonlinear model (as sim_trajectory.m)
 u_of_t = @(t) interp1(S.t, S.u.', t, 'linear', 0).';
 opts = odeset('RelTol', 1e-9, 'AbsTol', 1e-11, 'MaxStep', S.tf/S.N/4);
 [ts, Xs] = ode45(@(t, x) dynamics(x, u_of_t(t)), [0 S.tf], S.x(:, 1), opts);
@@ -33,7 +25,6 @@ Xs = Xs.';
 Qs = 1000 * R2(rot) * pay(Xs(1, :), Xs(2, :), Xs(3, :), Xs(4, :), Xs(5, :));
 Ts = 1000 * R2(rot) * [Xs(1, :).*cos(Xs(3, :)); Xs(1, :).*sin(Xs(3, :))];
 
-% measured payload, from the crane's output file
 have_log = ~isempty(HW_LOG) && isfile(HW_LOG);
 if ~isempty(HW_LOG) && ~have_log
     warning('Crane log not found (%s): plotting the simulated path only.', HW_LOG);
@@ -95,9 +86,8 @@ exportgraphics(fig, out, 'Resolution', 200);
 fprintf('Saved %s\n', out);
 
 function draw_arrows(ax, Q, t, every, sz, col)
-% Filled triangles along the path, pointing the way it travels, every EVERY s of motion.
 d = [0, vecnorm(diff(Q, 1, 2))];
-moving = d > 0.05;                                  % skip the time spent at rest
+moving = d > 0.05;
 tk = t(1) + every/2;
 for k = 2:size(Q, 2) - 1
     if t(k) >= tk && moving(k)
