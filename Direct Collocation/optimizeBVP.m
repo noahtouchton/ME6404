@@ -11,25 +11,19 @@ ddth_min = -deg2rad(32.4); ddth_max = -ddth_min;
 ddl_min = -30.0e-3; ddl_max = -ddl_min;
 
 u_max = [ddx_max; ddl_max; ddth_max];
-R_diag = 1 ./ (u_max.^2); % Bryson's Rule (the effort cost below reduces to 0.5*u'*R*u for small u)
+R_diag = 1 ./ (u_max.^2);
 
 %% Starting and Ending States
 
-% State = [x; l; th; phi; psi; dx; dl; dth; dphi; dpsi]
-
-% Trolley
 x_start = 0.8; x_end = 0.4;
 dx_start = 0.0; dx_end = 0.0;
 
-% Hoist
 l_start = 1.0; l_end = 1.2;
 dl_start = 0.0; dl_end = 0.0;
 
-% Slew
 th_start = deg2rad(-20.0); th_end = deg2rad(30.0);
 dth_start = 0.0; dth_end = 0.0;
 
-% Phi and Psi
 phi_start = 0.0; phi_end = 0.0;
 psi_start = 0.0; psi_end = 0.0;
 dphi_start = 0.0; dphi_end = 0.0;
@@ -43,17 +37,13 @@ xFinal = [x_end; l_end; th_end; phi_end; psi_end; dx_end; dl_end; dth_end; dphi_
 H_jib = 2.0;
 R_pay = 0.08;
 
-% The real obstacle: the same wall as optimize.m (used by sim_trajectory.m to draw and check it)
 obs(1).type   = 'box';
 obs(1).center = [0.3; 0.05; 0.750];
 obs(1).half   = [0.35; 0.02; 0.750];
 
-% PMP needs a smooth barrier, so the wall is modeled as a chain of vertical circles
-% along its centerline (radius = half thickness + payload radius). Z is ignored: the
-% payload hangs at Z = H_jib - l <= 1.0 m here, below the 1.5 m wall top.
 obs_rho = obs(1).half(2) + R_pay;
 x_ends  = obs(1).center(1) + [-1 1]*(obs(1).half(1) - obs(1).half(2));
-n_circ  = ceil(diff(x_ends) / 0.05) + 1;                          % <= 5 cm apart (~3 mm sag between circles)
+n_circ  = ceil(diff(x_ends) / 0.05) + 1;
 obs_xy  = [linspace(x_ends(1), x_ends(2), n_circ); obs(1).center(2)*ones(1, n_circ)];
 
 check_endpoint_clearance(xInitial, xFinal, obs, R_pay, H_jib);
@@ -68,9 +58,8 @@ N_init = 60;
 tau_init = linspace(0, 1, N_init);
 tf_guess = 12.0;
 
-% Payload XY points the guess passes through (payload hanging straight down)
-wp_XY = [0.82, 0.75;        % 1: past the wall's outer end (0.65 + rho + margin)
-         0.05, 0.22];       % 2: up and away from the wall before heading in
+wp_XY = [0.82, 0.75;
+         0.05, 0.22];
 x_guess = waypoint_guess(xInitial, xFinal, wp_XY, tau_init, tf_guess);
 
 lam_guess = zeros(10, N_init);
@@ -79,8 +68,6 @@ Y_guess = [x_guess; lam_guess];
 bvp_opts = bvpset('RelTol', 1e-3, 'AbsTol', 1e-5, 'NMax', 15000, 'Stats', 'off');
 
 %% Stage 0: Fixed-tf Cold Start (Finds true costates lambda(t) first)
-% The obstacle is on from the start: the guess is already around the wall, and the
-% barrier keeps the solution there instead of letting it cut through.
 fprintf('Solving PMP Stage 0 (Fixed tf = %.1f s, finding costates)...\n', tf_guess);
 p_stage0 = [0.20, 1e-6, 1e-2];
 sol0 = bvpinit(tau_init, @(tau) interp1(tau_init, Y_guess', tau)');
@@ -94,18 +81,12 @@ sol = bvpinit(sol0.x, @(tau) deval(sol0, tau), tf_guess);
 
 %% Continuation Loop
 
-% Each stage is reached in adaptive sub-steps from the previous one. A sub-step is
-% accepted only if bvp4c met its tolerance; otherwise the step is halved. This stops a
-% failed solve from being handed to the next stage as its warm start.
-
-% Columns: [w_t, k_wall, k_obs]
 stages = [
-    0.20, 1e-5, 1e-2;   % Stage 1: Free tf, gentle speed
-    0.50, 1e-4, 1e-1;   % Stage 2: Firmer walls and obstacle
-    1.50, 5e-4, 1.0;    % Stage 3: Obstacle effectively solid & move faster
-    3.00, 1e-3, 1.0;    % Stage 4: Final fast, near-minimum-time run
-    3.00, 1.0,  1.0     % Stage 5: Harden the limit walls (at k_wall = 1e-3 the power-20 wall
-                        %          still lets a velocity reach ~140% of its limit)
+    0.20, 1e-5, 1e-2;
+    0.50, 1e-4, 1e-1;
+    1.50, 5e-4, 1.0;
+    3.00, 1e-3, 1.0;
+    3.00, 1.0,  1.0
 ];
 
 p_prev = p_stage0;
@@ -113,7 +94,7 @@ for s = 1:size(stages, 1)
     p_to = stages(s, :);
     fprintf('Solving PMP Stage %d/%d (w_t = %.2f, k_wall = %.1e, k_obs = %.1e)...\n', ...
             s, size(stages, 1), p_to(1), p_to(2), p_to(3));
-    a = 0;  step = 1;                         % try the whole stage at once first
+    a = 0;  step = 1;
     while a < 1
         a_try = min(1, a + step);
         p_try = blend(p_prev, p_to, a_try);
@@ -167,9 +148,9 @@ traj.lam     = lam_opt;
 traj.tf      = tf_opt;
 traj.w_t     = stages(end, 1);
 traj.N       = length(t_grid) - 1;
-traj.x_lb    = x_lb;    traj.x_ub = x_ub;      % limits, so the sim can check them
+traj.x_lb    = x_lb;    traj.x_ub = x_ub;
 traj.u_lb    = -u_max;  traj.u_ub = u_max;
-traj.obs     = obs;                            % the real wall, drawn and checked by the sim
+traj.obs     = obs;
 traj.H_jib   = H_jib;
 traj.R_pay   = R_pay;
 traj.created = char(datetime('now'));
@@ -177,7 +158,6 @@ out_file = fullfile(fileparts(mfilename('fullpath')), 'trajectory.mat');
 save(out_file, '-struct', 'traj');
 fprintf('Saved trajectory to %s\n', out_file);
 
-% Planned speeds as % of max speed (what the GUI reads), 0.05 s steps, format 'A' (move only) or 'B' (1601 rows) (overwritten every run)
 export_xlsx(fullfile(fileparts(mfilename('fullpath')), 'inputs_bvp.xlsx'), t_grid, x_opt, [dx_max; dl_max; dth_max], 'A');
 
 %% BVP Functions
@@ -189,7 +169,6 @@ function dYd_tau = bvp_ode(tau, Y, tf, ode_rhs_fn, p_stage)
 end
 
 function res = bvp_bc(Ya, Yb, ~, xInitial, xFinal, H_val_fn, p_stage)
-% 21 Boundary Conditions: 10 initial states + 10 final states + H(tf) = 0
 xa = Ya(1:10);
 xb = Yb(1:10);
 lamb = Yb(11:20);
@@ -201,8 +180,6 @@ res = [xa - xInitial; ...
 end
 
 function p = blend(p_from, p_to, a)
-% Continuation between two stages: w_t linearly, the stiffness weights geometrically
-% (they span orders of magnitude, so a linear blend would jump almost all the way at once).
 p = p_from + a*(p_to - p_from);
 for i = 2:3
     if p_from(i) > 0 && p_to(i) > 0
@@ -212,9 +189,6 @@ end
 end
 
 function x_guess = waypoint_guess(xInitial, xFinal, wp_XY, tau, tf)
-% State guess: payload XY goes start -> waypoints -> finish along straight segments,
-% with a smoothstep time profile (rest at both ends); cable length blends linearly in s.
-% Trolley radius/slew come from the payload XY (payload hanging straight down).
 s  = 3*tau.^2 - 2*tau.^3;
 P0 = xInitial(1) * [cos(xInitial(3)); sin(xInitial(3))];
 P1 = xFinal(1)   * [cos(xFinal(3));   sin(xFinal(3))];
@@ -228,12 +202,11 @@ x_guess(3, :) = unwrap(atan2(XY(2, :), XY(1, :)));
 x_guess(3, :) = x_guess(3, :) - x_guess(3, 1) + xInitial(3);
 x_guess(2, :) = xInitial(2) + (xFinal(2) - xInitial(2)) * s;
 for i = 1:3
-    x_guess(i+5, :) = gradient(x_guess(i, :), tau) / tf;         % d/dt = (1/tf) d/dtau
+    x_guess(i+5, :) = gradient(x_guess(i, :), tau) / tf;
 end
 end
 
 function check_endpoint_clearance(xInitial, xFinal, obs, R_pay, H_jib)
-% The barrier is infinite inside the obstacle, so both rest poses must be outside it.
 names = {'start', 'end'};  X = [xInitial, xFinal];
 for k = 1:2
     p = [X(1,k)*cos(X(3,k)); X(1,k)*sin(X(3,k)); H_jib - X(2,k)];
@@ -247,8 +220,6 @@ for k = 1:2
 end
 end
 
-%%
-%  SYMBOLIC HAMILTONIAN & COSTATE GENERATOR
 function [ode_rhs_fn, u_star_fn, H_val_fn] = build_pmp_symbols( ...
     x_min, x_max, l_min, l_max, dx_max, dl_max, dth_max, ...
     u_max, obs_xy, obs_rho)
@@ -262,21 +233,14 @@ function [ode_rhs_fn, u_star_fn, H_val_fn] = build_pmp_symbols( ...
     lam_sym = [l1; l2; l3; l4; l5; l6; l7; l8; l9; l10];
     u_sym   = [u1; u2; u3];
 
-    % 1. Call your existing dynamics(x, u) symbolically
     f_sym = dynamics(x_sym, u_sym);
 
-    % 2. Extract control matrix B(x) = df/du and switching function sigma = B'*lam
     B_sym     = jacobian(f_sym, u_sym);
     sigma_sym = B_sym.' * lam_sym;
 
-    % 3. Smooth saturating control u*(x, lam) = u_max * tanh(-sigma * u_max)
-    % It minimizes H only for the effort cost in step 6, which is why that cost is not
-    % 0.5*u'*R*u: with the quadratic cost dH/du ~= 0 at this u* and the costate
-    % equations below would not be the PMP conditions of any problem.
     a_sym = -sigma_sym .* u_max;
     u_star_sym = u_max .* tanh(a_sym);
 
-    % 4. Smooth polynomial wall penalties (power 20) for state limits
     x_mid  = 0.5 * (x_min + x_max);  x_half = 0.5 * (x_max - x_min);
     l_mid  = 0.5 * (l_min + l_max);  l_half = 0.5 * (l_max - l_min);
 
@@ -286,8 +250,6 @@ function [ode_rhs_fn, u_star_fn, H_val_fn] = build_pmp_symbols( ...
         (x7 / dl_max)^20 + ...
         (x8 / dth_max)^20 );
 
-    % 5. One-sided obstacle barrier: (rho/d)^12 per circle of the wall chain.
-    % = k_obs on a circle's surface, -> 0 far away, -> infinity inside.
     r_loc = x1 + x2 * sin(x4) * cos(x5);
     t_loc = x2 * sin(x5);
     Xp    = r_loc * cos(x3) - t_loc * sin(x3);
@@ -300,18 +262,14 @@ function [ode_rhs_fn, u_star_fn, H_val_fn] = build_pmp_symbols( ...
     end
     V_obs = k_obs * V_obs;
 
-    % 6. Effort cost that u* actually minimizes: L_i(u) = (1/u_max)[u*atanh(u/u_max) + (u_max/2)*ln(1-(u/u_max)^2)].
-    % At u = u_max*tanh(a) this is a*tanh(a) - ln(cosh(a)), and for small u it is 0.5*u^2/u_max^2 (Bryson).
     L_eff     = sum(a_sym .* tanh(a_sym) - log(cosh(a_sym)));
     f_opt_sym = subs(f_sym, u_sym, u_star_sym);
     L_sym     = w_t + L_eff + V_lim + V_obs;
     H_sym     = L_sym + lam_sym.' * f_opt_sym;
 
-    % 7. Derive costate ODEs: dlam/dt = -(dH/dx)^T
     dlam_sym    = -jacobian(H_sym, x_sym).';
     ode_rhs_sym = [f_opt_sym; dlam_sym];
 
-    % Convert symbolic expressions into fast anonymous MATLAB functions
     ode_rhs_fn = matlabFunction(ode_rhs_sym, 'Vars', {x_sym, lam_sym, w_t, k_wall, k_obs});
     u_star_fn  = matlabFunction(u_star_sym,  'Vars', {x_sym, lam_sym});
     H_val_fn   = matlabFunction(H_sym,       'Vars', {x_sym, lam_sym, w_t, k_wall, k_obs});

@@ -1,14 +1,11 @@
 %% Plot and animate the saved maneuver (no solving)
-% Shows results/solution.mat, the last thing lab_tune.m solved. Set in_file to show another
-% (e.g. one of the .mat files saved next to each upload in uploads/).
-% Drawn in the model frame: the pin is on the +X axis.
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
 addpath(fullfile(here, 'theory'), fullfile(here, 'engine'), fullfile(here, 'generated'));
 in_file = fullfile(here, 'results', 'solution.mat');
 
-fps     = 50;     % animation frame rate (also the plot sampling rate)
-t_coast = 5;      % seconds of U = 0 after the maneuver, to watch for residual swing
+fps     = 50;
+t_coast = 5;
 
 %% 1. Load
 if ~isfile(in_file), error('No %s yet: run lab_tune.m first.', in_file); end
@@ -26,17 +23,16 @@ M = crane_metrics(T, cfg);
 t_c     = t_f + (0 : 1/fps : t_coast);
 coast_f = @(t, X) crane_dynamics(X, zeros(3, 1), params);
 [~, Xc] = ode45(coast_f, t_c, T.X(:, end), odeset('RelTol', 1e-10, 'AbsTol', 1e-12));
-Xc  = Xc(2:end, :).';                       % ode45 returns rows; drop the repeated t_f point
+Xc  = Xc(2:end, :).';
 t_c = t_c(2:end);
 Gc  = crane_geometry(Xc, cfg);
 
-% Combine maneuver and coast samples
-k_end  = numel(t_man);                      % index of the last maneuver sample (t = t_f)
+k_end  = numel(t_man);
 t_sim  = [t_man, t_c];
 Nt     = numel(t_sim);
 X_traj = [T.X, Xc];
 U_traj = [T.U, zeros(3, numel(t_c))];
-H_t    = [T.H, nan(1, numel(t_c))];         % H only means something under the optimal control
+H_t    = [T.H, nan(1, numel(t_c))];
 Qp     = [T.G.Qp, Gc.Qp];
 r_rad  = [T.G.r_rad, Gc.r_rad];
 d_pin  = [T.G.d_pin, Gc.d_pin];
@@ -47,7 +43,7 @@ dx_t  = X_traj(6, :);  dl_t  = X_traj(7, :);  dth_t = X_traj(8, :);
 eta_t = X_traj(11, :);
 
 xmax = cfg.xmax;  R_p = cfg.pin_x;  r_p = cfg.r_p;  c_clr = cfg.c_clr;  z_top = cfg.z_top;
-H_tower = cfg.lmax + 0.15;                  % jib height above the floor (drawing only)
+H_tower = cfg.lmax + 0.15;
 lift  = [0; 0; H_tower];
 Jib_I = [T.G.Jib, Gc.Jib] + lift;
 P_I   = [T.G.P,   Gc.P]   + lift;
@@ -124,7 +120,7 @@ plot((R_p + (r_p + c_clr)*cos(ang))*1000, (r_p + c_clr)*sin(ang)*1000, 'g--', 'D
 plot(xmax*1000*cos(ang), xmax*1000*sin(ang), 'k--', 'DisplayName', 'x_{max}');
 plot(P_I(1,:)*1000, P_I(2,:)*1000, 'b-', 'LineWidth', 1.5, 'DisplayName', 'Trolley');
 plot(Qp(1,:)*1000,  Qp(2,:)*1000,  'r-', 'LineWidth', 1.5, 'DisplayName', 'Payload');
-out = r_rad > xmax;                                   % samples where only swing explains the reach
+out = r_rad > xmax;
 plot(Qp(1,out)*1000, Qp(2,out)*1000, 'm.', 'MarkerSize', 10, 'DisplayName', 'Beyond x_{max}');
 plot(Qp(1,1)*1000, Qp(2,1)*1000, 'go', 'MarkerFaceColor', 'g', 'DisplayName', 'Start');
 plot(Qp(1,k_end)*1000, Qp(2,k_end)*1000, 'ks', 'MarkerFaceColor', 'k', 'DisplayName', 'Finish');
@@ -166,8 +162,8 @@ xlabel('X (mm)'); ylabel('Y (mm)'); zlabel('Z (mm)');
 plot3(ax_3d, xmax*1000*cos(ang), xmax*1000*sin(ang), zeros(size(ang)), 'k--', 'LineWidth', 1.2, 'DisplayName', 'x_{max} limit');
 plot3(ax_3d, [0, 0], [0, 0], [0, H_tower*1000], 'Color', [0.3 0.3 0.3], 'LineWidth', 6, 'DisplayName', 'Tower');
 
-[Xcyl, Ycyl, Zcyl] = cylinder(r_p, 40);   % unit-height tube, radius r_p, centered at the origin
-Zcyl = Zcyl * (H_tower + z_top);          % stretch: floor up to the pin top
+[Xcyl, Ycyl, Zcyl] = cylinder(r_p, 40);
+Zcyl = Zcyl * (H_tower + z_top);
 surf(ax_3d, (Xcyl + R_p)*1000, Ycyl*1000, Zcyl*1000, ...
      'FaceColor', [0.2 0.6 0.2], 'EdgeColor', 'none', 'FaceAlpha', 0.7, 'DisplayName', 'Pin');
 
@@ -196,7 +192,6 @@ end
 
 %% Local functions
 function mark_coast(fig, t_f)
-% Draw a vertical line at t_f on every time-axis plot in the figure.
     for ax = findobj(fig, 'Type', 'axes')'
         if strcmp(ax.XLabel.String, 'Time (s)')
             xline(ax, t_f, 'k-.', 'coast', 'LineWidth', 1.2, 'HandleVisibility', 'off');
