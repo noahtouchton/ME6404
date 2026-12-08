@@ -1,13 +1,12 @@
 %% Plot and animate a saved maneuver (no solving)
-% Shows any solution in results/: optimal control (solve_oc.m) or input shaping (solve_is.m).
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(here, 'model', 'generated'));
 
-solution = 'oc_min_time.mat';      % or 'oc_fixed.mat', 'is_classic.mat', 'is_cancel.mat', 'is_robust.mat'
-fps      = 50;     % animation frame rate (also the plot sampling rate)
-t_coast  = 5;      % seconds of U = 0 after the maneuver, to watch for residual swing
-animate  = true;   % false: plots only
+solution = 'oc_min_time.mat';
+fps      = 50;
+t_coast  = 5;
+animate  = true;
 
 %% 1. Load
 in_file = crane.file(solution);
@@ -27,16 +26,15 @@ M = crane.metrics(T, cfg);
 %% 3. Coast response with zero actuator acceleration
 stopped = struct('U', @(t) zeros(3, numel(t)), 'breaks', [], 'pwc', false);
 Tc  = crane.simulate(stopped, t_f + (0 : 1/fps : t_coast), cfg, T.X(:, end));
-Xc  = Tc.X(:, 2:end);  t_c = Tc.t(2:end);   % drop the repeated t_f point
+Xc  = Tc.X(:, 2:end);  t_c = Tc.t(2:end);
 Gc  = structfun(@(v) v(:, 2:end), Tc.G, 'UniformOutput', false);
 
-% Combine maneuver and coast samples
-k_end  = numel(t_man);                      % index of the last maneuver sample (t = t_f)
+k_end  = numel(t_man);
 t_sim  = [t_man, t_c];
 Nt     = numel(t_sim);
 X_traj = [T.X, Xc];
 U_traj = [T.U, zeros(3, numel(t_c))];
-H_t    = [T.H, nan(1, numel(t_c))];         % H only means something under the optimal control
+H_t    = [T.H, nan(1, numel(t_c))];
 Qp     = [T.G.Qp, Gc.Qp];
 r_rad  = [T.G.r_rad, Gc.r_rad];
 d_pin  = [T.G.d_pin, Gc.d_pin];
@@ -47,7 +45,7 @@ dx_t  = X_traj(6, :);  dl_t  = X_traj(7, :);  dth_t = X_traj(8, :);
 eta_t = X_traj(11, :);
 
 xmax = cfg.xmax;  R_p = cfg.R_p;  r_p = cfg.r_p;  c_clr = cfg.c_clr;  z_top = cfg.z_top;
-H_tower = cfg.lmax + 0.15;                  % jib height above the floor (drawing only)
+H_tower = cfg.lmax + 0.15;
 lift  = [0; 0; H_tower];
 Jib_I = [T.G.Jib, Gc.Jib] + lift;
 P_I   = [T.G.P,   Gc.P]   + lift;
@@ -125,7 +123,7 @@ plot((R_p + (r_p + c_clr)*cos(ang))*1000, (r_p + c_clr)*sin(ang)*1000, 'g--', 'D
 plot(xmax*1000*cos(ang), xmax*1000*sin(ang), 'k--', 'DisplayName', 'x_{max}');
 plot(P_I(1,:)*1000, P_I(2,:)*1000, 'b-', 'LineWidth', 1.5, 'DisplayName', 'Trolley');
 plot(Qp(1,:)*1000,  Qp(2,:)*1000,  'r-', 'LineWidth', 1.5, 'DisplayName', 'Payload');
-out = r_rad > xmax;                                   % samples where only swing explains the reach
+out = r_rad > xmax;
 plot(Qp(1,out)*1000, Qp(2,out)*1000, 'm.', 'MarkerSize', 10, 'DisplayName', 'Beyond x_{max}');
 plot(Qp(1,1)*1000, Qp(2,1)*1000, 'ko', 'MarkerFaceColor', 'k', 'DisplayName', 'Start / end');
 allX = [Qp(1,:), P_I(1,:), R_p + r_p + c_clr];  allY = [Qp(2,:), P_I(2,:)];
@@ -146,8 +144,7 @@ if is_optimal
     xlabel('Time (s)'); ylabel('H');
     title(sprintf('Hamiltonian (spread %.1e, should be flat)', M.H_spread));
 else
-    % No Hamiltonian for a shaped command: show the swing it builds up and then cancels
-    offset = vecnorm(Qp(1:2,:) - [T.G.P(1:2,:), Gc.P(1:2,:)]);   % payload offset from the trolley
+    offset = vecnorm(Qp(1:2,:) - [T.G.P(1:2,:), Gc.P(1:2,:)]);
     plot(t_sim, offset*1000, 'LineWidth', 1.8);
     xlabel('Time (s)'); ylabel('Offset (mm)');
     title(sprintf('Payload Swing Offset (left at t_f: %.1f mm)', 1000*M.residual));
@@ -175,8 +172,8 @@ xlabel('X (mm)'); ylabel('Y (mm)'); zlabel('Z (mm)');
 plot3(ax_3d, xmax*1000*cos(ang), xmax*1000*sin(ang), zeros(size(ang)), 'k--', 'LineWidth', 1.2, 'DisplayName', 'x_{max} limit');
 plot3(ax_3d, [0, 0], [0, 0], [0, H_tower*1000], 'Color', [0.3 0.3 0.3], 'LineWidth', 6, 'DisplayName', 'Tower');
 
-[Xcyl, Ycyl, Zcyl] = cylinder(r_p, 40);   % unit-height tube, radius r_p, centered at the origin
-Zcyl = Zcyl * (H_tower + z_top);          % stretch: floor up to the pin top
+[Xcyl, Ycyl, Zcyl] = cylinder(r_p, 40);
+Zcyl = Zcyl * (H_tower + z_top);
 surf(ax_3d, (Xcyl + R_p)*1000, Ycyl*1000, Zcyl*1000, ...
      'FaceColor', [0.2 0.6 0.2], 'EdgeColor', 'none', 'FaceAlpha', 0.7, 'DisplayName', 'Pin');
 
@@ -205,7 +202,6 @@ end
 
 %% Local functions
 function mark_coast(fig, t_f)
-% Draw a vertical line at t_f on every time-axis plot in the figure.
     for ax = findobj(fig, 'Type', 'axes')'
         if strcmp(ax.XLabel.String, 'Time (s)')
             xline(ax, t_f, 'k-.', 'coast', 'LineWidth', 1.2, 'HandleVisibility', 'off');

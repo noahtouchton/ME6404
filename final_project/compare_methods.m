@@ -1,16 +1,14 @@
 %% Optimal control vs input shaping on the same loop around the pin
-% Replay the saved commands on the nonlinear crane model across cable lengths.
-% Measure residual swing after the stop. Save the comparison table, MAT file and figures in results/.
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
 addpath(here, fullfile(here, 'model', 'generated'));
 t_start = tic;
 
 %% Settings
-files    = {'oc_fixed', 'oc_min_time', 'is_classic', 'is_cancel', 'is_robust'};   % results/<name>.mat
-l_true   = 0.80:0.02:1.20;    % real cable length (m); every design assumed l0 = 1.00 m
-t_coast  = 5;                 % s with the actuators stopped after the maneuver
-ok_swing = 0.005;             % leftover swing (m) that still counts as at rest
+files    = {'oc_fixed', 'oc_min_time', 'is_classic', 'is_cancel', 'is_robust'};
+l_true   = 0.80:0.02:1.20;
+t_coast  = 5;
+ok_swing = 0.005;
 fig_dir  = fullfile(fileparts(crane.file('comparison.csv')), 'figures');
 if ~isfolder(fig_dir), mkdir(fig_dir); end
 stopped  = struct('U', @(t) zeros(3, numel(t)), 'breaks', [], 'pwc', false);
@@ -24,7 +22,7 @@ for f = files
     t  = linspace(0, S.t_f, 3000);
     T  = crane.simulate(c, t, cfg);
     Tc = crane.simulate(stopped, S.t_f + linspace(0, t_coast, 400), cfg, T.X(:, end));
-    coast_swing = max(vecnorm(Tc.G.Qp(1:2,:) - Tc.G.P(1:2,:)));   % payload offset from the stopped trolley
+    coast_swing = max(vecnorm(Tc.G.Qp(1:2,:) - Tc.G.P(1:2,:)));
     sw = struct('resid', nan(size(l_true)), 'pin', nan(size(l_true)), 'adm', false(size(l_true)));
     for k = 1:numel(l_true)
         X0 = [cfg.X0; 0];  X0(2) = l_true(k);
@@ -33,7 +31,7 @@ for f = files
         sw.pin(k)   = Ml.d_pin_min - cfg.r_p - cfg.c_clr;
         sw.adm(k)   = Ml.admissible;
     end
-    good = sw.adm & sw.resid <= ok_swing;                 % robust band: contiguous around l0
+    good = sw.adm & sw.resid <= ok_swing;
     [~, k0] = min(abs(l_true - cfg.l0));  lo = k0;  hi = k0;  band = [NaN, NaN];
     if good(k0)
         while lo > 1 && good(lo-1), lo = lo - 1; end
@@ -41,7 +39,7 @@ for f = files
         band = l_true([lo, hi]);
     end
     res(end+1) = struct('S', S, 'T', T, 'Tc', Tc, 'M', crane.metrics(T, cfg), ...
-                        'coast_swing', coast_swing, 'sweep', sw, 'band', band);  %#ok<SAGROW>
+                        'coast_swing', coast_swing, 'sweep', sw, 'band', band);
     fprintf('%-26s replayed (%.0f s so far)\n', S.label, toc(t_start));
 end
 n = numel(res);
@@ -80,7 +78,6 @@ sty(arrayfun(@(r) strcmp(r.S.kind, 'commands'), res)) = {'--'};
 cfg  = res(1).S.cfg;
 ang  = linspace(0, 2*pi, 200);
 
-% Payload paths, top-down: the whole loop and the pass around the pin
 fig = figure('Name', 'Payload paths', 'Color', 'w', 'Position', [50, 50, 1200, 560]);
 for sp = 1:2
     subplot(1, 2, sp); hold on; grid on; axis equal;
@@ -97,7 +94,6 @@ for sp = 1:2
 end
 exportgraphics(fig, fullfile(fig_dir, 'paths.png'), 'Resolution', 150);
 
-% Swing: payload offset from the trolley, maneuver + coast
 fig = figure('Name', 'Swing offset', 'Color', 'w', 'Position', [80, 80, 1000, 450]); hold on; grid on;
 for i = 1:n
     t   = [res(i).T.t, res(i).Tc.t];
@@ -109,7 +105,6 @@ xlabel('Time (s)'); ylabel('Payload offset from trolley (mm)');
 title('Swing during the loop and after it (dotted: end of each maneuver)'); legend('Location', 'northeast');
 exportgraphics(fig, fullfile(fig_dir, 'swing.png'), 'Resolution', 150);
 
-% Robustness to cable-length error
 fig = figure('Name', 'Robustness', 'Color', 'w', 'Position', [110, 110, 1200, 460]);
 subplot(1, 2, 1); hold on; grid on;
 for i = 1:n
@@ -127,7 +122,6 @@ xlabel('Actual cable length (m)'); ylabel('Payload-pin margin (mm)');
 title('Pin margin vs cable length (below 0 = clips the clearance)');
 exportgraphics(fig, fullfile(fig_dir, 'robustness.png'), 'Resolution', 150);
 
-% Actuator velocities over time
 fig = figure('Name', 'Actuator usage', 'Color', 'w', 'Position', [140, 140, 1000, 700]);
 names = {'trolley  dx / dx_{max}', 'hoist  dl / dl_{max}', 'slew  d\theta / d\theta_{max}'};
 vmax  = [cfg.dxmax; cfg.dlmax; cfg.dthmax];
