@@ -1,36 +1,14 @@
-%% course_fmincon.m - the obstacle course (Scenario 4) solved by direct collocation with fmincon
-%
-% One continuous move from START that passes the pins on the sides ROUTE asks for and comes
-% back to START. Same pins, route labels and starting guess as Scenario 4 in run_scenarios.m,
-% but solved directly (trapezoidal collocation + fmincon) instead of with Pontryagin / bvp4c,
-% which can't converge on a move this long.
-%
-% HOW IT WORKS (the solve itself is course_solve.m)
-%   Unknowns: the 10 states and 3 inputs at N+1 evenly spaced nodes, plus the move time t_f.
-%   Cost:     effort 0.5*u'Ru (Bryson: R = 1/u_max^2) + swing + jerk, integrated over the move,
-%             + speed_weight * t_f.
-%   Equality constraints: the crane dynamics between nodes (trapezoidal rule).
-%   Inequality constraints: at every node AND every midpoint between nodes, the payload center
-%     stays outside every pin's keep-out circle (pin radius + payload radius + margin).
-%   Bounds: the real crane's limits less a small margin, the max speeds and accelerations,
-%     the swing limit, and the start/finish at rest.
-%   Starting guess: the payload follows the route path; where the trolley can't reach around a
-%     pin, a radial swing makes up the rest. Even pace with a smooth start and stop.
-%
-% PARALLEL SWEEP
-%   One fmincon solve can't be split across cores, so this solves several versions of the
-%   course at once (Parallel Computing Toolbox, one per core): every pair of MARGINS x
-%   SMOOTH_WEIGHTS. It keeps the SAFEST good one: feasible with every pass on its route side,
-%   the largest margin, ties broken by the smoothest (lowest RMS jerk). Without the toolbox (or with
-%   USE_PARALLEL = false) the versions run one after another.
-%
-% OUTPUT (results/ folder): s4_course_fmincon.mat / .xlsx (EXPORT_MODE) / _top.png / .gif for
-% the chosen version, every version's .mat in results/s4_course_fmincon_sweep/, and
-% trajectory.mat, which sim_trajectory.m plays.
+%% the obstacle course (Scenario 4) solved by direct collocation with fmincon
+% course_solve optimizes a closed route with 10 states and 3 inputs at each of N+1
+% nodes plus the final time. Trapezoidal defects enforce dynamics. Pin clearance is
+% checked at nodes and midpoints. The cost includes effort, swing, jerk and move time.
+% Sweep MARGINS and SMOOTH_WEIGHTS in parallel when available. Among feasible runs
+% with the correct pin passes, prefer larger margin, then lower RMS jerk.
+% The selected trajectory, spreadsheet and plots are written to results/.
 
 clc; clear; close all;
 
-%% ======================= knobs =======================
+%% Parameters
 P.pins = [241 0.800;             % pin 1 (the Scenario 2 loop pin): [slew deg, distance from the mast m]
           177 0.830;             % pin 2
           119 0.758];            % pin 3
@@ -70,7 +48,7 @@ EXPORT_MODE = 'B';               % 'A' or 'B', as in run_scenarios.m
 RUN_SIM     = true;              % play the chosen result (and save the GIF) with sim_trajectory.m
 NAME        = 's4_course_fmincon';
 
-%% ======================= setup =======================
+%% setup
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 out_dir = fullfile(here, 'results');
@@ -96,7 +74,7 @@ par = USE_PARALLEL && license('test', 'Distrib_Computing_Toolbox') && ~isempty(v
 fprintf('%s: %d passes, %d versions (margins %s mm x smooth weights %s)\n', NAME, size(P.route, 1), ...
         nv, mat2str(1000*MARGINS), mat2str(SMOOTH_WEIGHTS));
 
-%% ======================= solve every version =======================
+%% solve every version
 if par
     pool = gcp('nocreate');
     want = min(nv, feature('numcores'));
@@ -132,7 +110,7 @@ if REFINE_NODES_PER_S > P.nodes_per_s
     end
 end
 
-%% ======================= compare and pick the safest =======================
+%% Select feasible trajectory
 fprintf('\n  version     margin  smooth    t_f    clearance  swing   jerk  stalls  iters  exit  sides  time\n');
 good = false(nv, 1);  M = nan(nv, 1);  TF = inf(nv, 1);
 for k = 1:nv
@@ -161,7 +139,7 @@ traj = trajs{best};  info = infos{best};
 fprintf('\nChosen: %s (largest margin that works, then the smoothest): t_f %.1f s, clearance %.0f mm.\n', ...
         info.tag, info.tf, info.clear_mm);
 
-%% ======================= save, export, play =======================
+%% save, export, play
 course_side_check(traj, S4);
 save(fullfile(out_dir, [NAME '.mat']), '-struct', 'traj');
 save(fullfile(here, 'trajectory.mat'), '-struct', 'traj');

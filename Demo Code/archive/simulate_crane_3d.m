@@ -1,19 +1,19 @@
 %% Tower Crane 3D Optimal Control Simulator (With Exact Lab Crane Limits)
 clear; clc; close all;
 
-%% 1. Define Physical Parameters & Exact Hardware Limits (in Meters & Radians)
+%% 1. Crane parameters and hardware limits (m, rad)
 g       = 9.81;                % Gravity (m/s^2)
 
-% Workspace limits (Adjust xmax and lmax to match your physical crane dimensions)
+% Workspace limits (m)
 xmax    = 0.925;               % Max trolley position (450 mm = 0.45 m)
 lmax    = 1.450;               % Max hoist cable length (600 mm = 0.60 m)
 
-% Exact Velocity Limits:
+% Velocity limits
 dxmax   = 72.6e-3;             % 72.6 mm/s  -> 0.0726 m/s
 dlmax   = 30.0e-3;             % 30.0 mm/s  -> 0.0300 m/s
 dthmax  = deg2rad(32.4);       % 32.4 deg/s -> 0.5655 rad/s
 
-% Exact Acceleration Limits (Same numerical magnitude as velocities!):
+% Acceleration limits
 ddxmax  = 72.6e-3;             % 72.6 mm/s^2  -> 0.0726 m/s^2
 ddlmax  = 30.0e-3;             % 30.0 mm/s^2  -> 0.0300 m/s^2
 ddthmax = deg2rad(32.4);       % 32.4 deg/s^2 -> 0.5655 rad/s^2
@@ -209,7 +209,6 @@ fprintf('max |dx|, |dl|, |dth|   : %.2e mm/s, %.2e mm/s, %.2e deg/s\n', ...
 %% 5. Plot Telemetry (mm and deg)
 figure('Name', 'Hardware-Constrained Optimal Control', 'Color', 'w', 'Position', [50, 50, 1150, 750]);
 
-% Subplot 1: Radial reach (mm)
 subplot(2,2,1); hold on; grid on;
 plot(t_sim, x_t*1000,   'b-', 'LineWidth', 2, 'DisplayName', 'Trolley x(t)');
 plot(t_sim, r_rad*1000, 'r-', 'LineWidth', 2, 'DisplayName', 'Payload reach');
@@ -218,7 +217,6 @@ yline((R_p + r_p + c_clr)*1000, 'g--', 'LineWidth', 1.5, 'DisplayName', 'Reach n
 xlabel('Time (s)'); ylabel('Radius (mm)');
 title('Payload Reach vs. Trolley Limit'); legend('Location', 'best');
 
-% Subplot 2: Swing angles (deg)
 subplot(2,2,2); hold on; grid on;
 plot(t_sim, rad2deg(phi_t), 'r-', 'LineWidth', 2, 'DisplayName', '\phi (radial swing)');
 plot(t_sim, rad2deg(psi_t), 'm-', 'LineWidth', 2, 'DisplayName', '\psi (tangential swing)');
@@ -227,7 +225,6 @@ xlabel('Time (s)'); ylabel('Angle (deg)');
 title(sprintf('Swing Angles (final: \\phi=%.2f^\\circ, \\psi=%.2f^\\circ)', rad2deg(phi_t(end)), rad2deg(psi_t(end))));
 legend('Location', 'best');
 
-% Subplot 3: Actuator velocities vs limits
 subplot(2,2,3); hold on; grid on;
 plot(t_sim, dx_t*1000,      'b-', 'LineWidth', 1.8, 'DisplayName', 'dx (max 72.6 mm/s)');
 plot(t_sim, dl_t*1000,      'g-', 'LineWidth', 1.8, 'DisplayName', 'dl (max 30.0 mm/s)');
@@ -238,7 +235,6 @@ yline([32.4, -32.4], 'c:', 'HandleVisibility', 'off');
 xlabel('Time (s)'); ylabel('Velocity (mm/s or deg/s)');
 title('Actuator Velocities vs. Hardware Limits'); legend('Location', 'best');
 
-% Subplot 4: Optimal accelerations vs limits
 subplot(2,2,4); hold on; grid on;
 plot(t_sim, U_traj(1,:)*1000,      'b-', 'LineWidth', 1.8, 'DisplayName', 'ddx (max 72.6 mm/s^2)');
 plot(t_sim, U_traj(2,:)*1000,      'g-', 'LineWidth', 1.8, 'DisplayName', 'ddl (max 30.0 mm/s^2)');
@@ -255,7 +251,6 @@ mark_coast(gcf, t_f);
 figure('Name', 'Pin Loop & Optimality Checks', 'Color', 'w', 'Position', [100, 80, 1150, 750]);
 ang = linspace(0, 2*pi, 200);
 
-% Top-down view: the loop around the pin
 subplot(2,2,1); hold on; grid on; axis equal;
 fill((R_p + r_p*cos(ang))*1000, r_p*sin(ang)*1000, [0.2 0.6 0.2], 'EdgeColor', 'none', 'DisplayName', 'Pin');
 plot((R_p + (r_p + c_clr)*cos(ang))*1000, (r_p + c_clr)*sin(ang)*1000, 'g--', 'DisplayName', 'Clearance');

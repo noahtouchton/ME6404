@@ -1,4 +1,4 @@
-%% plot_course_topview.m - top view of the obstacle course: trolley, payload measured and simulated
+%% top view of the obstacle course: trolley, payload measured and simulated
 %
 % Plan view in the course frame (pin 1 on +X, tower at the origin, mm). Draws:
 %   - the trolley path (dotted gray, from the crane log if given, else the plan)
@@ -8,7 +8,7 @@
 % Saves results/<COURSE>_topview.png.
 
 clear; clc; close all;
-%% ======================= knobs =======================
+%% Parameters
 COURSE  = 's4_course_fmincon';        % results/<COURSE>.mat
 HW_LOG  = '/Volumes/Public/Tower Crane/Course/2026-12-03_14-49-36_445276.xlsx';   % '' = sim only
 PIN_DRAW_R = 60;                      % mm, size the pins are drawn (the keep-out ring is to scale)
@@ -16,7 +16,7 @@ ARROW_EVERY = 3.0;                    % s of travel between direction arrows
 ARROW_SIZE  = 38;                     % mm
 FONT = 20;
 
-%% ======================= data =======================
+%% data
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 S = load(fullfile(here, 'results', [COURSE '.mat']));
@@ -53,7 +53,7 @@ else
     Qm = zeros(2, 0);  tm = [];  Tt = Ts;
 end
 
-%% ======================= figure =======================
+%% figure
 green = [0.44 0.68 0.19];  pin_c = [0.25 0.25 0.25];
 fig = figure('Color', 'w', 'Position', [100 100 1150 820]);
 ax = axes(fig);  hold(ax, 'on');  box(ax, 'on');  grid(ax, 'on');  axis(ax, 'equal');

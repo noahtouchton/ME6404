@@ -132,7 +132,7 @@ info.feasible = out.constrviolation < 1e-4;
 info.stopped_early = flag == -1;
 end
 
-%% ------------------------------------------------------------------------
+%%
 function stop = progress_fn(ov, state, tf, P, q, tag)
 % Every 50 iterations: a progress line to the client's DataQueue (parallel) or printed here.
 % Also stops the solve early when it runs past P.time_limit_s, or when it is still infeasible

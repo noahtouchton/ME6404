@@ -1,4 +1,4 @@
-%% gen_crane_fjac.m - writes crane_fjac_terms.m: the dynamics and their exact Jacobian, vectorized
+%% writes crane_fjac_terms.m: the dynamics and their exact Jacobian, vectorized
 %
 % course_fmincon.m needs, at every collocation node, x_dot = f(x, u) and the derivatives
 % df/dx (10x10) and df/du (10x3). Calling dynamics.m once per node and finite-differencing it

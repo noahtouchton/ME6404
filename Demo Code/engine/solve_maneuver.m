@@ -18,14 +18,14 @@ else
     [sol, cur] = cold_start(cfg);
 end
 
-% --- 2. Geometry and limits, in the current time mode ---
+% 2. Geometry and limits, in the current time mode
 geo = {'X_start', 'X_end', 'pin_x', 'pin_y', 'r_p', 'c_clr', 'z_top', 'l_off', 'sweep', ...
        'dxmax', 'dlmax', 'dthmax', 'ddxmax', 'ddlmax', 'ddthmax'};
 to = cur;
 for f = geo, to.(f{1}) = cfg.(f{1}); end
 [sol, cur] = continuation(sol, cur, to, geo, 'geometry');
 
-% --- 3. Time ---
+% 3. Time
 if ~cfg.free_tf
     if cur.free_tf                                    % same problem, t_f just stops being unknown
         cur.t_f = sol.parameters;  cur.free_tf = false;  cur.W_t = 0;  sol = rmfield(sol, 'parameters');
@@ -49,7 +49,7 @@ S = package(sol, cur);
 fprintf('Solved in %.0f s: t_f = %.2f s, %s\n', toc(clock), S.t_f, ternary(S.M.admissible, 'all limits OK', ['VIOLATES: ' strjoin(S.M.why, ', ')]));
 end
 
-%% ---------------------------------------------------------------------------
+%%
 function ok = usable(warm, cfg)
 % A warm start only helps if it solved the same kind of problem on the same side of the pin.
 ok = isstruct(warm) && isfield(warm, 'cfg') && all(isfield(warm.cfg, param_names())) ...

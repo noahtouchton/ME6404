@@ -267,9 +267,8 @@ export_xlsx(fullfile(scn.out_dir, [scn.name '.xlsx']), t_grid, x_opt, [M.dx_max;
 fprintf('  saved %s.mat / .xlsx in %s\n', scn.name, scn.out_dir);
 end
 
-%% ========================================================================
+%%
 %  Machine (fixed)
-%  ========================================================================
 function M = machine_limits()
 % Hard limits of the real crane (the lab GUI clamps the crane at these; it sat on the
 % 500 mm radius floor in the 2026-11-30 run).
@@ -308,9 +307,8 @@ end
 x = [pose(1); pose(2); deg2rad(pose(3)); zeros(7, 1)];
 end
 
-%% ========================================================================
+%%
 %  Obstacles
-%  ========================================================================
 function [obs, obs_xy, obs_rho] = build_obstacles(spec, M, margin)
 % obs: the real shapes (boxes/cylinders, for the sim and the clearance check).
 % obs_xy / obs_rho: the smooth-barrier circles the PMP solver sees. They act as infinitely
@@ -403,9 +401,8 @@ elseif c <= 0
 end
 end
 
-%% ========================================================================
+%%
 %  Starting guess
-%  ========================================================================
 function xg = make_guess(xI, xF, wp, shape, tau)
 % States along the guess path with a smoothstep time profile (at rest at both ends).
 % Rates in rows 6:8 are d/dtau here; the caller divides by t_f.
@@ -485,9 +482,8 @@ rx = x + l.*sin(phi).*cos(psi);  ry = l.*sin(psi);
 Q = [rx.*cos(th) - ry.*sin(th);  rx.*sin(th) + ry.*cos(th);  H - l.*cos(phi).*cos(psi)];
 end
 
-%% ========================================================================
+%%
 %  BVP pieces (as in optimizeBVP.m)
-%  ========================================================================
 function dY = bvp_ode(~, Y, tf, ode_rhs_fn, p)
 n = numel(Y)/2;
 dY = tf * ode_rhs_fn(Y(1:n), Y(n+1:end), p(:));

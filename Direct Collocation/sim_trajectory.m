@@ -1,4 +1,4 @@
-%% sim_trajectory.m - Run the crane sim with the trajectory saved by optimize.m
+%% Run the crane sim with the trajectory saved by optimize.m
 % Loads trajectory.mat, drives the nonlinear dynamics (dynamics.m) with the optimal inputs,
 % then lets it coast with u = 0 to show any residual swing. Compares the simulated states
 % with the optimizer's nodes, checks the limits, plots and animates.

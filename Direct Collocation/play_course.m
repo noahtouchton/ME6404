@@ -1,4 +1,4 @@
-%% play_course.m - replay a solved obstacle course in the sim, with the pins, graphs and animation
+%% replay a solved obstacle course in the sim, with the pins, graphs and animation
 %
 % Loads a saved course (default: results/s4_course_fmincon.mat, the run that worked on the
 % crane), runs it through the nonlinear sim (sim_trajectory.m): plan vs sim, limits, clearance
@@ -6,14 +6,14 @@
 % a crane log (the GUI's output .xlsx) on the plan, axis by axis.
 
 clear; clc; close all;
-%% ======================= knobs =======================
+%% Parameters
 COURSE   = 's4_course_fmincon';   % results/<COURSE>.mat
 ANIMATE  = true;                  % 3D animation with the pins
 SAVE_GIF = false;                 % rewrite results/<COURSE>.gif (takes a couple of minutes)
 HW_LOG   = '';                    % crane output .xlsx to compare with, e.g.
                                   % '/Volumes/Public/Tower Crane/Course/2026-12-03_14-49-36_445276.xlsx'
 
-%% ======================= sim =======================
+%% sim
 here = fileparts(mfilename('fullpath'));
 addpath(here);
 traj = load(fullfile(here, 'results', [COURSE '.mat']));
@@ -24,7 +24,7 @@ traj.sim_opts = struct('animate', ANIMATE, 'save_gif', SAVE_GIF, 'hw_log', HW_LO
 save(fullfile(here, 'trajectory.mat'), '-struct', 'traj');
 run(fullfile(here, 'sim_trajectory.m'));               % note: this clears the workspace
 
-%% ======================= crane log vs plan =======================
+%% crane log vs plan
 P = load(fullfile(fileparts(which('play_course')), 'trajectory.mat'));
 if ~isempty(P.sim_opts.hw_log), plot_crane_log(P, P.sim_opts.hw_log); end
 
