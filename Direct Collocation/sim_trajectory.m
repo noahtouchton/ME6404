@@ -1,35 +1,28 @@
 %% Run the crane sim with the trajectory saved by optimize.m
-% Loads trajectory.mat, drives the nonlinear dynamics (dynamics.m) with the optimal inputs,
-% then lets it coast with u = 0 to show any residual swing. Compares the simulated states
-% with the optimizer's nodes, checks the limits, plots and animates.
-%
-% u(t) is interpolated LINEARLY between nodes, because that's what trapezoidal collocation
-% assumes: x(k+1) = x(k) + dt/2·(f(x_k, u_k) + f(x_k+1, u_k+1)).
 clear; clc; close all;
 here = fileparts(mfilename('fullpath'));
 S = load(fullfile(here, 'trajectory.mat'));
 
-t_coast = 5;      % s of u = 0 after the maneuver
-animate = true;   % 3D animation at the end
+t_coast = 5;
+animate = true;
 fps     = 30;
 
-% Obstacles saved by optimize.m (older trajectory files have none)
 has_obs = isfield(S, 'obs') && ~isempty(S.obs);
-if isfield(S, 'H_jib'), H = S.H_jib; else, H = max(S.x_ub(2), 1) + 0.2; end   % jib height above the floor
+if isfield(S, 'H_jib'), H = S.H_jib; else, H = max(S.x_ub(2), 1) + 0.2; end
 if isfield(S, 'R_pay'), R_pay = S.R_pay; else, R_pay = 0; end
 
 %% 1. Simulate: maneuver, then coast
-u_of_t = @(t) interp1(S.t, S.u.', t, 'linear', 0).';     % 3x1, zero outside [0, tf]
+u_of_t = @(t) interp1(S.t, S.u.', t, 'linear', 0).';
 opts   = odeset('RelTol', 1e-9, 'AbsTol', 1e-11, 'MaxStep', S.tf/S.N/4);
 
 [t1, X1] = ode45(@(t, x) dynamics(x, u_of_t(t)), [0 S.tf], S.x(:, 1), opts);
 [t2, X2] = ode45(@(t, x) dynamics(x, zeros(3, 1)), [S.tf, S.tf + t_coast], X1(end, :).', opts);
 
-t = [t1; t2(2:end)];   X = [X1; X2(2:end, :)].';           % X is 10 x Nt
+t = [t1; t2(2:end)];   X = [X1; X2(2:end, :)].';
 U = [u_of_t(t1.'), zeros(3, numel(t2) - 1)];
 
 %% 2. Checks
-Xn = interp1(t, X.', S.t).';                                % sim at the optimizer's nodes
+Xn = interp1(t, X.', S.t).';
 err = abs(Xn - S.x);
 names = {'x', 'l', 'th', 'phi', 'psi', 'dx', 'dl', 'dth', 'dphi', 'dpsi'};
 fprintf('Trajectory from %s: N = %d, t_f = %.2f s\n\n', S.created, S.N, S.tf);
@@ -48,13 +41,13 @@ fprintf('Residual swing during the coast: max payload drift %.2f mm, max |phi| %
 
 viol = {};
 for i = 1:10
-    if any(X(i, ~coast) < S.x_lb(i) - 1e-6 | X(i, ~coast) > S.x_ub(i) + 1e-6), viol{end+1} = names{i}; end %#ok<SAGROW>
+    if any(X(i, ~coast) < S.x_lb(i) - 1e-6 | X(i, ~coast) > S.x_ub(i) + 1e-6), viol{end+1} = names{i}; end
 end
 if any(any(U(:, ~coast) < S.u_lb - 1e-9 | U(:, ~coast) > S.u_ub + 1e-9)), viol{end+1} = 'u'; end
 if isempty(viol), fprintf('Limits: all respected\n'); else, fprintf('Limits VIOLATED: %s\n', strjoin(viol, ', ')); end
 
 if has_obs
-    Qg = Q + [0; 0; H];                                     % payload in the ground frame (Z up from floor)
+    Qg = Q + [0; 0; H];
     fprintf('Obstacle clearance along the sim (payload radius %.0f mm included):\n', 1000*R_pay);
     for j = 1:numel(S.obs)
         d = arrayfun(@(i) obstacle_sdf(Qg(:, i), S.obs(j), R_pay), 1:size(Qg, 2));
@@ -89,7 +82,7 @@ lgd = {'trolley', 'payload', 'start', 'end'};
 if has_obs
     for j = 1:numel(S.obs)
         draw_obstacle_top(S.obs(j));
-        lgd{end+1} = sprintf('obs %d', j); %#ok<SAGROW>
+        lgd{end+1} = sprintf('obs %d', j);
     end
 end
 xlabel('X (mm)');  ylabel('Y (mm)');  title('Top view');  legend(lgd, 'Location', 'best');
@@ -101,7 +94,7 @@ if animate
     QA = payload_xyz(XA);  PA = [XA(1, :).*cos(XA(3, :)); XA(1, :).*sin(XA(3, :)); zeros(size(tA))];
     lift = [0; 0; H];
     fa = figure('Name', 'Crane animation', 'Color', 'w', 'WindowStyle', 'normal', ...
-                'Position', [1230 60 700 750]);                % own window, not docked in the editor
+                'Position', [1230 60 700 750]);
     ax = axes(fa);  hold(ax, 'on');  grid(ax, 'on');
     axis(ax, 'equal');  view(ax, 40, 25);
     R = 1.2*max(S.x_ub(1), 0.5);
@@ -129,9 +122,8 @@ end
 
 %% Local functions
 function Q = payload_xyz(X)
-% Payload position in the ground frame (z relative to the jib, negative down), 3 x N.
 x = X(1, :);  l = X(2, :);  th = X(3, :);  phi = X(4, :);  psi = X(5, :);
-rx = x + l.*sin(phi).*cos(psi);                 % in the jib frame
+rx = x + l.*sin(phi).*cos(psi);
 ry = l.*sin(psi);
 Q  = [rx.*cos(th) - ry.*sin(th);  rx.*sin(th) + ry.*cos(th);  -l.*cos(phi).*cos(psi)];
 end
@@ -145,7 +137,6 @@ xline(tf, 'k-.', sprintf('t_f = %.2f s', tf));  xlabel('t (s)');  ylabel(lbl);  
 end
 
 function draw_obstacle_top(ob)
-% Obstacle footprint on the top-view plot (mm).
 c = [0.85 0.2 0.2];
 switch ob.type
     case 'box'
@@ -158,7 +149,6 @@ end
 end
 
 function draw_obstacle_3d(ax, ob)
-% Obstacle as a translucent solid in the animation (m, Z up from the floor).
 c = [0.85 0.2 0.2];
 switch ob.type
     case 'box'
@@ -176,7 +166,6 @@ end
 end
 
 function V = box_vertices(ob)
-% 8 x 3 corners of a box obstacle (bottom four, then top four), rotated by ob.yaw about Z.
 s = [-1 -1; 1 -1; 1 1; -1 1];
 xy = s .* ob.half(1:2).';
 if isfield(ob, 'yaw') && ~isempty(ob.yaw) && ob.yaw ~= 0
